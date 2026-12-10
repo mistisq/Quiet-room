@@ -626,7 +626,7 @@ function renderMix(fadeSeconds) {
   changeAtmosphere(mix.mood, now);
   document.documentElement.dataset.mood = mix.mood;
   ui.moods.forEach((button) => button.setAttribute("aria-pressed", button.dataset.mood === mix.mood));
-  ui.duration.value = mix.duration;
+  renderDuration();
   ui.note.textContent = `“${mix.note}”`;
   controls.forEach((control) => control.render());
   audio.applyMix(fadeSeconds);
@@ -663,10 +663,69 @@ ui.random.addEventListener("click", () => {
   saveMix();
 });
 
-ui.duration.addEventListener("change", () => {
-  setDuration(Number(ui.duration.value));
+const durationList = document.querySelector("#duration-options");
+const durationOptions = [...durationList.querySelectorAll("[role=option]")];
+const durationValue = document.querySelector("#duration-value");
+let activeDuration = 0;
+
+function renderDuration() {
+  for (const option of durationOptions) {
+    const selected = Number(option.dataset.minutes) === mix.duration;
+    option.setAttribute("aria-selected", selected);
+    if (selected) durationValue.textContent = option.textContent;
+  }
+}
+
+function highlightDuration(index) {
+  activeDuration = clamp(index, 0, durationOptions.length - 1);
+  durationOptions.forEach((option, position) => option.toggleAttribute("data-active", position === activeDuration));
+  ui.duration.setAttribute("aria-activedescendant", durationOptions[activeDuration].id);
+}
+
+function showDurations(open) {
+  durationList.hidden = !open;
+  ui.duration.setAttribute("aria-expanded", open);
+  if (open) {
+    highlightDuration(durationOptions.findIndex((option) => Number(option.dataset.minutes) === mix.duration));
+  } else {
+    ui.duration.removeAttribute("aria-activedescendant");
+  }
+}
+
+function chooseDuration(option) {
+  const duration = Number(option.dataset.minutes);
+  showDurations(false);
+  if (duration === mix.duration) return;
+  setDuration(duration);
   renderMix();
   saveMix();
+}
+
+ui.duration.addEventListener("click", () => showDurations(durationList.hidden));
+ui.duration.addEventListener("blur", () => showDurations(false));
+durationList.addEventListener("pointerdown", (event) => event.preventDefault());
+durationList.addEventListener("click", (event) => {
+  const option = event.target.closest("[role=option]");
+  if (option) chooseDuration(option);
+});
+document.addEventListener("pointerdown", (event) => {
+  if (!event.target.closest(".duration")) showDurations(false);
+});
+ui.duration.addEventListener("keydown", (event) => {
+  const { key } = event;
+  if (key === "Escape" && !durationList.hidden) {
+    event.preventDefault();
+    showDurations(false);
+  } else if (key === "ArrowDown" || key === "ArrowUp" || key === "Home" || key === "End") {
+    event.preventDefault();
+    if (durationList.hidden) showDurations(true);
+    else if (key === "Home") highlightDuration(0);
+    else if (key === "End") highlightDuration(durationOptions.length - 1);
+    else highlightDuration(activeDuration + (key === "ArrowDown" ? 1 : -1));
+  } else if ((key === "Enter" || key === " ") && !durationList.hidden) {
+    event.preventDefault();
+    chooseDuration(durationOptions[activeDuration]);
+  }
 });
 ui.play.addEventListener("click", toggleSession);
 let shareReset = 0;

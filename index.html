@@ -81,13 +81,17 @@
           </div>
           <div class="session-actions">
             <div class="duration">
-              <select id="duration" aria-label="Session duration">
-                <option value="25">25 min</option>
-                <option value="45">45 min</option>
-                <option value="90">90 min</option>
-                <option value="0">No Timer</option>
-              </select>
-              <svg aria-hidden="true"><use href="#i-chevron"/></svg>
+              <button id="duration" type="button" role="combobox" aria-labelledby="duration-label" aria-controls="duration-options" aria-expanded="false">
+                <span id="duration-label" class="sr-only">Session duration</span>
+                <span id="duration-value">25 min</span>
+                <svg aria-hidden="true"><use href="#i-chevron"/></svg>
+              </button>
+              <ul id="duration-options" role="listbox" aria-labelledby="duration-label" hidden>
+                <li id="duration-25" role="option" data-minutes="25" aria-selected="true">25 min</li>
+                <li id="duration-45" role="option" data-minutes="45" aria-selected="false">45 min</li>
+                <li id="duration-90" role="option" data-minutes="90" aria-selected="false">90 min</li>
+                <li id="duration-0" role="option" data-minutes="0" aria-selected="false">No Timer</li>
+              </ul>
             </div>
             <button id="play" type="button" class="play"><svg aria-hidden="true"><use href="#i-play"/></svg><span>Start session</span></button>
           </div>

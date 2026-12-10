@@ -26,6 +26,21 @@ test("compact mixer supports touch, keyboard and saved mixes", async () => {
     assert.ok(await page.evaluate(() => document.querySelector("#share").getBoundingClientRect().bottom <= innerHeight));
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320);
 
+    const timer = page.getByRole("combobox", { name: "Session duration" });
+    await timer.tap();
+    await page.getByRole("option", { name: "45 min" }).tap();
+    assert.equal(await timer.getAttribute("aria-expanded"), "false");
+    assert.equal(await page.locator("#duration-value").textContent(), "45 min");
+    await timer.press("ArrowDown");
+    await timer.press("End");
+    await timer.press("Escape");
+    assert.equal(await page.locator("#duration-value").textContent(), "45 min");
+    await timer.press("ArrowDown");
+    await timer.press("End");
+    await timer.press("Enter");
+    await page.reload();
+    assert.equal(await page.locator("#duration-value").textContent(), "No Timer");
+
     const brown = page.getByRole("slider", { name: "Brown noise" });
     const box = await brown.boundingBox();
     await page.touchscreen.tap(box.x + 10, box.y + box.height / 2);
