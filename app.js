@@ -21,6 +21,8 @@ const notes = [
   "A little quiet goes a long way.",
 ];
 const durations = [25, 45, 90, 0];
+const moodFadeMs = 950;
+document.documentElement.style.setProperty("--mood-duration", `${moodFadeMs}ms`);
 const storageKey = "quiet-room-mix-v1";
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 const isVolume = (value) => Number.isInteger(value) && value >= 0 && value <= 100;
@@ -74,6 +76,7 @@ class SoundEngine {
   constructor() {
     this.context = null;
     this.suspendTimer = 0;
+    this.layerFades = sounds.map(() => ({ end: 0, start: 0, values: [0] }));
   }
 
   async start() {
@@ -103,75 +106,102 @@ class SoundEngine {
       return gain;
     });
 
-    const brown = this.noise("brown", 9);
-    this.loop(brown).connect(this.filter("lowpass", 420)).connect(this.layers[0]);
+    this.loop(this.noise("brown", 9))
+      .connect(this.filter("highpass", 55))
+      .connect(this.filter("lowpass", 520))
+      .connect(this.layers[0]);
 
-    const rain = this.noise("rain", 11);
-    this.loop(rain).connect(this.filter("highpass", 510))
-      .connect(this.filter("lowpass", 4800)).connect(this.layers[1]);
+    this.loop(this.noise("rain", 17))
+      .connect(this.filter("highpass", 680))
+      .connect(this.filter("lowpass", 6800))
+      .connect(this.layers[1]);
 
-    const fire = this.noise("fire", 13);
-    this.loop(fire).connect(this.filter("lowpass", 2850)).connect(this.layers[2]);
-    this.loop(brown, 2).connect(this.filter("bandpass", 155, 0.48)).connect(this.layers[2]);
+    this.loop(this.noise("fire", 19))
+      .connect(this.filter("highpass", 235))
+      .connect(this.filter("lowpass", 3900))
+      .connect(this.layers[2]);
 
-    const surf = this.filter("lowpass", 510);
+    const surf = this.filter("lowpass", 650);
     const swell = audio.createGain();
-    swell.gain.value = 0.66;
-    this.loop(this.noise("pink", 15)).connect(surf)
-      .connect(this.filter("highpass", 95)).connect(swell).connect(this.layers[3]);
-    this.modulate(surf.frequency, 0.072, 200);
-    this.modulate(swell.gain, 0.113, 0.25);
+    swell.gain.value = 0.62;
+    this.loop(this.noise("surf", 15)).connect(surf)
+      .connect(this.filter("highpass", 115)).connect(swell).connect(this.layers[3]);
+    this.modulate(surf.frequency, 0.084, 265);
+    this.modulate(swell.gain, 0.084, 0.34);
   }
 
   noise(kind, seconds) {
     const audio = this.context;
-    const buffer = audio.createBuffer(2, Math.round(seconds * audio.sampleRate), audio.sampleRate);
+    const rate = audio.sampleRate;
+    const seam = Math.round(rate * 0.12);
+    const buffer = audio.createBuffer(kind === "brown" ? 1 : 2, Math.round(seconds * rate) + seam, rate);
+    const lowDecay = Math.exp(-2 * Math.PI * 125 / rate);
+    const midDecay = Math.exp(-2 * Math.PI * 1230 / rate);
+    const lowInput = Math.sqrt(1 - lowDecay ** 2);
+    const midInput = Math.sqrt(1 - midDecay ** 2);
+
     for (let channel = 0; channel < buffer.numberOfChannels; channel++) {
       const samples = buffer.getChannelData(channel);
-      let slow = 0;
-      let medium = 0;
-      let envelope = 0;
-      let nextCrackle = 0;
+      let low = 0;
+      let mid = 0;
       for (let i = 0; i < samples.length; i++) {
         const white = Math.random() * 2 - 1;
+        low = low * lowDecay + white * lowInput;
+        mid = mid * midDecay + white * midInput;
         switch (kind) {
           case "brown":
-            slow = (slow + 0.022 * white) / 1.019;
-            samples[i] = slow * 3;
+            samples[i] = low * 0.35;
             break;
           case "rain":
-            samples[i] = white * (Math.random() < 0.045 ? 0.72 : 0.27);
+            samples[i] = white * 0.17 + mid * 0.05;
             break;
           case "fire":
-            if (i >= nextCrackle) {
-              envelope = 0.14 + Math.random() * 0.7;
-              nextCrackle = i + audio.sampleRate * (0.023 + Math.random() ** 2 * 0.41);
-            }
-            samples[i] = white * (0.015 + envelope);
-            envelope *= 0.989;
+            samples[i] = mid * 0.046 + white * 0.013;
             break;
-          case "pink":
-            slow = 0.989 * slow + 0.075 * white;
-            medium = 0.88 * medium + 0.18 * white;
-            samples[i] = (slow + medium + white * 0.15) * 0.54;
+          case "surf":
+            samples[i] = low * 0.19 + mid * 0.17 + white * 0.035;
             break;
         }
       }
-      // A short edge taper prevents clicks at the loop seam.
-      const fade = Math.round(audio.sampleRate * 0.024);
-      for (let i = 0; i < fade; i++) {
-        samples[i] *= i / fade;
-        samples[samples.length - 1 - i] *= i / fade;
+      if (kind === "rain" || kind === "fire") this.addImpacts(samples, rate, kind === "rain");
+
+      // Blend into the opening samples, then loop from the end of that overlap.
+      const tail = samples.length - seam;
+      for (let i = 0; i < seam; i++) {
+        const phase = i / (seam - 1) * Math.PI / 2;
+        samples[tail + i] = samples[tail + i] * Math.cos(phase) + samples[i] * Math.sin(phase);
       }
     }
     return buffer;
   }
 
-  loop(buffer, offset = 0) {
+  addImpacts(samples, rate, rain) {
+    const attack = Math.round(rate * (rain ? 0.002 : 0.0008));
+    const color = 1 - Math.exp(-2 * Math.PI * (rain ? 3100 : 2000) / rate);
+    let start = 0;
+    while (start < samples.length) {
+      const spacing = rain ? 0.012 + Math.random() * 0.077 : 0.035 + Math.random() ** 2 * 0.32;
+      start += Math.round(rate * spacing);
+      const decay = rate * (rain ? 0.008 + Math.random() * 0.012 : 0.004 + Math.random() * 0.016);
+      const length = Math.min(Math.ceil(decay * 6), samples.length - start);
+      const pitch = (rain ? 1000 + Math.random() * 1650 : 250 + Math.random() * 430) * 2 * Math.PI / rate;
+      const strength = rain ? 0.09 + Math.random() * 0.13 : 0.25 + Math.random() * 0.32;
+      let filtered = 0;
+      for (let i = 0; i < length; i++) {
+        filtered += (Math.random() * 2 - 1 - filtered) * color;
+        const envelope = Math.min(1, i / attack) * Math.exp(-i / decay);
+        const impact = filtered * 0.76 + Math.sin(pitch * i) * (rain ? 0.24 : 0.36);
+        samples[start + i] += impact * envelope * strength;
+      }
+    }
+  }
+
+  loop(buffer) {
     const source = this.context.createBufferSource();
     source.buffer = buffer;
     source.loop = true;
-    source.start(0, offset);
+    source.loopStart = Math.round(buffer.sampleRate * 0.12) / buffer.sampleRate;
+    source.start(0, source.loopStart);
     return source;
   }
 
@@ -202,11 +232,36 @@ class SoundEngine {
     parameter.setTargetAtTime(value, now, timeConstant);
   }
 
-  applyMix() {
+  applyMix(duration = 0.07) {
     if (!this.layers) return;
-    const gains = [0.47, 0.49, 0.48, 0.55];
+    const gains = [0.53, 0.88, 0.97, 0.71];
+    const now = this.context.currentTime;
     this.layers.forEach((layer, index) => {
-      this.ramp(layer.gain, gains[index] * (mix.levels[index] / 100) ** 1.5, 0.12);
+      const target = gains[index] * (mix.levels[index] / 100) ** 1.4;
+      const previous = this.layerFades[index];
+      if (target === previous.values.at(-1)) return;
+
+      // Read the scheduled gain at this instant so a new selection can interrupt it.
+      let level = previous.values.at(-1);
+      if (now < previous.end) {
+        const position = clamp((now - previous.start) / (previous.end - previous.start), 0, 1);
+        const step = position * (previous.values.length - 1);
+        const lower = Math.floor(step);
+        level = previous.values[lower] + (previous.values[lower + 1] - previous.values[lower]) * (step - lower);
+      }
+      const param = layer.gain;
+      param.cancelScheduledValues(now);
+      param.setValueAtTime(level, now);
+      const steps = duration > 0.1 ? 12 : 1;
+      const values = [level];
+      for (let step = 1; step <= steps; step++) {
+        const progress = step / steps;
+        const phase = progress * Math.PI / 2;
+        const next = step === steps ? target : Math.hypot(level * Math.cos(phase), target * Math.sin(phase));
+        values.push(next);
+        param.linearRampToValueAtTime(next, now + duration * progress);
+      }
+      this.layerFades[index] = { start: now, end: now + duration, values };
     });
   }
 
@@ -238,7 +293,7 @@ function updateClock() {
   const elapsed = session.elapsed + (session.phase === "playing" ? Date.now() - session.started : 0);
   session.progress = length ? clamp(elapsed / length, 0, 1) : 0;
   ui.progress.value = session.progress * 100;
-  if (reducedMotion.matches && brush && !document.hidden) paint(true);
+  if (reducedMotion.matches && brush && !document.hidden) paint(performance.now(), true);
   if (session.phase === "playing" && length && session.progress >= 1) {
     session.phase = "complete";
     session.elapsed = length;
@@ -291,8 +346,9 @@ function setDuration(duration) {
 const canvas = document.querySelector("#atmosphere");
 const brush = canvas.getContext("2d");
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
-const light = moods[mix.mood].light.slice();
-let rain = moods[mix.mood].rain;
+let atmosphereMood = mix.mood;
+let previousPalette = moods[atmosphereMood];
+let moodChangedAt = -moodFadeMs;
 let dusk = 0;
 let width = 1;
 let height = 1;
@@ -306,7 +362,7 @@ const motes = Array.from({ length: 56 }, () => ({
 
 function resizeCanvas() {
   if (!brush) return;
-  const ratio = Math.min(devicePixelRatio || 1, 2);
+  const ratio = Math.min(devicePixelRatio || 1, 1.25);
   width = canvas.clientWidth;
   height = canvas.clientHeight;
   canvas.width = Math.round(width * ratio);
@@ -328,11 +384,27 @@ function glow(x, y, radius, color, opacity, verticalScale = 1) {
   brush.restore();
 }
 
-function paint(still = false, elapsed = 0) {
-  const palette = moods[mix.mood];
+function paletteAt(now) {
+  const progress = clamp((now - moodChangedAt) / moodFadeMs, 0, 1);
+  const target = moods[atmosphereMood];
+  if (progress === 1 || reducedMotion.matches) return target;
+  const ease = progress * progress * (3 - 2 * progress);
+  return {
+    light: target.light.map((value, index) => previousPalette.light[index] + (value - previousPalette.light[index]) * ease),
+    rain: previousPalette.rain + (target.rain - previousPalette.rain) * ease,
+  };
+}
+
+function changeAtmosphere(mood, now) {
+  if (mood === atmosphereMood) return;
+  previousPalette = paletteAt(now);
+  atmosphereMood = mood;
+  moodChangedAt = now;
+}
+
+function paint(now, still = false, elapsed = 0) {
+  const { light, rain } = paletteAt(now);
   const ease = still ? 1 : 1 - Math.exp(-elapsed * 0.9);
-  palette.light.forEach((value, index) => { light[index] += (value - light[index]) * ease; });
-  rain += (palette.rain - rain) * ease;
   dusk += (session.progress - dusk) * ease;
   const color = light.map((value, index) => Math.round(value + ([214, 118, 82][index] - value) * dusk * 0.58)).join(",");
   const extent = Math.max(width, height);
@@ -367,11 +439,13 @@ function paint(still = false, elapsed = 0) {
 }
 
 function animate(now) {
-  const elapsed = previousFrame === null ? 1 / 60 : Math.min((now - previousFrame) / 1000, 0.1);
+  // Keep the ambient motion at about 30 fps, including on high-refresh displays.
+  frame = requestAnimationFrame(animate);
+  if (previousFrame !== null && now - previousFrame < 31) return;
+  const elapsed = previousFrame === null ? 1 / 30 : Math.min((now - previousFrame) / 1000, 0.1);
   previousFrame = now;
   time += elapsed;
-  paint(false, elapsed);
-  frame = requestAnimationFrame(animate);
+  paint(now, false, elapsed);
 }
 
 function refreshCanvas() {
@@ -380,7 +454,7 @@ function refreshCanvas() {
   previousFrame = null;
   if (document.hidden) return;
   if (reducedMotion.matches) {
-    paint(true);
+    paint(performance.now(), true);
   } else {
     frame = requestAnimationFrame(animate);
   }
@@ -478,14 +552,16 @@ const controls = sounds.map((sound, index) => {
   return control;
 });
 
-function renderMix() {
+function renderMix(fadeSeconds) {
+  const now = performance.now();
+  changeAtmosphere(mix.mood, now);
   document.documentElement.dataset.mood = mix.mood;
   ui.moods.forEach((button) => button.setAttribute("aria-pressed", button.dataset.mood === mix.mood));
   ui.duration.value = mix.duration;
   ui.note.textContent = `“${mix.note}”`;
   controls.forEach((control) => control.render());
-  audio.applyMix();
-  if (reducedMotion.matches && brush) paint(true);
+  audio.applyMix(fadeSeconds);
+  if (reducedMotion.matches && brush) paint(now, true);
   renderSession();
 }
 
@@ -498,7 +574,7 @@ function selectMood(mood) {
 
 ui.moods.forEach((button) => button.addEventListener("click", () => {
   selectMood(button.dataset.mood);
-  renderMix();
+  renderMix(moodFadeMs / 1000);
   saveMix();
 }));
 
@@ -513,7 +589,7 @@ ui.random.addEventListener("click", () => {
   mix.restore = mix.levels.map((level) => level || 30);
   mix.note = choose(notes.filter((note) => note !== ui.note.textContent.slice(1, -1)));
   setDuration(choose(durations.filter((duration) => duration !== mix.duration)));
-  renderMix();
+  renderMix(moodFadeMs / 1000);
   saveMix();
 });
 
