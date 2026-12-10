@@ -78,7 +78,16 @@ test("audio starts on action, survives mood changes and pauses", async () => {
 
     const startedAt = await page.evaluate(() => session.started);
     await page.getByRole("button", { name: "Rain & Night" }).click();
-    await page.getByRole("button", { name: "Warm Evening" }).click();
+    await page.waitForFunction(() => {
+      const { rain } = paletteAt(performance.now());
+      return rain > 0.15 && rain < 0.85;
+    });
+    const interruption = await page.evaluate(() => {
+      const before = paletteAt(performance.now()).rain;
+      document.querySelector('.mood[data-mood="warm"]').click();
+      return Math.abs(before - paletteAt(performance.now()).rain);
+    });
+    assert.ok(interruption < 0.05, "A rapid mood switch should preserve the current visual blend");
     await page.waitForFunction(() => {
       return paletteAt(performance.now()).embers === 1
         && Math.abs(audio.layers[1].gain.value - 0.88 * 0.1 ** 1.4) < 0.0001;
