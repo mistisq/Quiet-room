@@ -257,9 +257,26 @@ h2 { margin: 0; font-size: 14px; font-weight: 650; letter-spacing: .005em; }
 .session-label p { margin-top: 4px; }
 .session-actions { flex-shrink: 0; }
 .duration { position: relative; }
-.duration select, .play { height: 38px; border: 1px solid var(--line); border-radius: 9px; font-size: 12px; font-weight: 620; }
-.duration select { appearance: none; padding: 0 28px 0 12px; color: var(--ink); background: var(--field); min-width: 99px; }
-.duration option { background: #241d30; }
+#duration, .play { height: 38px; border: 1px solid var(--line); border-radius: 9px; font-size: 12px; font-weight: 620; }
+#duration { text-align: left; padding: 0 28px 0 12px; color: var(--ink); background: var(--field); min-width: 99px; }
+#duration-options {
+  position: absolute;
+  z-index: 2;
+  bottom: calc(100% + 6px);
+  left: 0;
+  min-width: max(100%, 105px);
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: #211a2c;
+  box-shadow: 0 8px 24px #08050f8a;
+}
+#duration-options li { padding: 10px 8px; border-radius: 6px; font-size: 12px; white-space: nowrap; cursor: pointer; }
+#duration-options [aria-selected="true"] { color: var(--accent); font-weight: 700; }
+#duration-options li:hover, #duration-options [data-active] { background: color-mix(in srgb, var(--accent) 17%, transparent); }
+#duration[aria-expanded="true"] svg { transform: rotate(180deg); }
 .duration svg { position: absolute; right: 9px; top: 12px; width: 13px; height: 13px; pointer-events: none; color: var(--muted); }
 .play {
   display: flex;
@@ -319,7 +336,7 @@ progress::-moz-progress-bar { background: var(--accent); }
   .session-label h2 { font-size: 12px; }
   .session-label p { font-size: 10px; }
   .timer-icon { width: 27px; height: 27px; flex-shrink: 0; }
-  .duration select, .play { min-width: 0; font-size: 11px; padding-left: 8px; }
+  #duration, .play { min-width: 0; font-size: 11px; padding-left: 8px; }
   .play { padding-right: 8px; }
   progress { margin-top: 11px; }
   .room-footer { margin-top: 8px; justify-content: space-between; gap: 8px; }
@@ -360,7 +377,7 @@ progress::-moz-progress-bar { background: var(--accent); }
   .site-header { padding-block: 7px; }
   .intro { margin-bottom: 12px; }
   .section-heading { margin-bottom: 6px; }
-  .duration select { width: 72px; padding-right: 19px; }
+  #duration { width: 72px; padding-right: 19px; }
   .duration svg { right: 6px; }
   .play { gap: 3px; padding-inline: 5px; }
   .play svg { width: 13px; }
