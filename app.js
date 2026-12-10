@@ -2,16 +2,16 @@
 
 /* Presets and saved mixes */
 const moods = {
-  focus: { levels: [60, 32, 0, 18], light: [145, 104, 205], rain: 0, note: "One thing at a time is enough." },
-  rain: { levels: [25, 76, 0, 28], light: [74, 137, 198], rain: 1, note: "Let the rain fill the space." },
-  warm: { levels: [23, 10, 62, 14], light: [200, 110, 73], rain: 0, note: "Leave a little space at the end of the day." },
-  calm: { levels: [37, 0, 12, 55], light: [72, 159, 144], rain: 0, note: "There is nowhere else you need to be right now." },
+  focus: { levels: [60, 32, 0, 18], light: [145, 104, 205], rain: 0, embers: 0, mist: 0.2, note: "One thing at a time is enough." },
+  rain: { levels: [25, 76, 0, 28], light: [74, 137, 198], rain: 1, embers: 0, mist: 0.15, note: "Let the rain fill the space." },
+  warm: { levels: [23, 10, 62, 14], light: [200, 110, 73], rain: 0, embers: 1, mist: 0.14, note: "Leave a little space at the end of the day." },
+  calm: { levels: [37, 0, 12, 55], light: [72, 159, 144], rain: 0, embers: 0, mist: 0.31, note: "There is nowhere else you need to be right now." },
 };
 const sounds = [
-  { name: "Brown noise", icon: "noise" },
-  { name: "Rain", icon: "rain" },
-  { name: "Fireplace", icon: "ember" },
-  { name: "Wind & surf", icon: "wind" },
+  { name: "Brown noise", icon: "noise", detail: "A steady, low rumble." },
+  { name: "Rain", icon: "rain", detail: "Light drops over a steady rain bed." },
+  { name: "Fireplace", icon: "ember", detail: "Soft crackles with the occasional pop." },
+  { name: "Wind & surf", icon: "wind", detail: "Slow swells of wind and distant waves." },
 ];
 const notes = [
   "Take the next small step.",
@@ -30,10 +30,16 @@ const isVolume = (value) => Number.isInteger(value) && value >= 0 && value <= 10
 function readMix() {
   let saved;
   try {
-    const shared = new URLSearchParams(location.hash.slice(1)).get("mix");
-    saved = JSON.parse(shared ?? localStorage.getItem(storageKey));
+    saved = JSON.parse(new URLSearchParams(location.hash.slice(1)).get("mix"));
   } catch {
-    // Storage can be unavailable, and shared links may have been edited.
+    // A shared link may have been edited.
+  }
+  if (!Object.hasOwn(moods, saved?.mood)) {
+    try {
+      saved = JSON.parse(localStorage.getItem(storageKey));
+    } catch {
+      // Storage can be unavailable.
+    }
   }
   const mood = Object.hasOwn(moods, saved?.mood) ? saved.mood : "focus";
   const levels = sounds.map((_, index) => {
@@ -54,7 +60,16 @@ function readMix() {
 
 const mix = readMix();
 
+let pendingSave = 0;
+
+function queueMixSave() {
+  clearTimeout(pendingSave);
+  pendingSave = setTimeout(saveMix, 180);
+}
+
 function saveMix() {
+  clearTimeout(pendingSave);
+  pendingSave = 0;
   try {
     localStorage.setItem(storageKey, JSON.stringify(mix));
   } catch {
@@ -132,7 +147,7 @@ class SoundEngine {
 
   noise(kind, seconds) {
     const audio = this.context;
-    const rate = audio.sampleRate;
+    const rate = Math.min(audio.sampleRate, 24000);
     const seam = Math.round(rate * 0.12);
     const buffer = audio.createBuffer(kind === "brown" ? 1 : 2, Math.round(seconds * rate) + seam, rate);
     const lowDecay = Math.exp(-2 * Math.PI * 125 / rate);
@@ -246,7 +261,7 @@ class SoundEngine {
       if (now < previous.end) {
         const position = clamp((now - previous.start) / (previous.end - previous.start), 0, 1);
         const step = position * (previous.values.length - 1);
-        const lower = Math.floor(step);
+        const lower = Math.min(Math.floor(step), previous.values.length - 2);
         level = previous.values[lower] + (previous.values[lower + 1] - previous.values[lower]) * (step - lower);
       }
       const param = layer.gain;
@@ -287,12 +302,20 @@ const session = {
 };
 let audioPending = false;
 let audioError = false;
+let pageHidden = false;
 
 function updateClock() {
   const length = mix.duration * 60_000;
   const elapsed = session.elapsed + (session.phase === "playing" ? Date.now() - session.started : 0);
   session.progress = length ? clamp(elapsed / length, 0, 1) : 0;
   ui.progress.value = session.progress * 100;
+  if (mix.duration) {
+    const percent = Math.floor(session.progress * 100);
+    const description = `${percent}% complete`;
+    if (ui.progress.getAttribute("aria-valuetext") !== description) {
+      ui.progress.setAttribute("aria-valuetext", description);
+    }
+  }
   if (reducedMotion.matches && brush && !document.hidden) paint(performance.now(), true);
   if (session.phase === "playing" && length && session.progress >= 1) {
     session.phase = "complete";
@@ -300,6 +323,8 @@ function updateClock() {
     clearInterval(session.interval);
     audio.stop(4.5);
     renderSession();
+  } else {
+    renderSessionStatus();
   }
 }
 
@@ -320,6 +345,10 @@ async function toggleSession() {
   renderSession();
   try {
     await audio.start();
+    if (pageHidden) {
+      audio.stop(0);
+      return;
+    }
     if (session.phase === "complete") session.elapsed = 0;
     session.phase = "playing";
     session.started = Date.now();
@@ -355,6 +384,7 @@ let height = 1;
 let frame = 0;
 let previousFrame = null;
 let time = 0;
+let emberLift = 0;
 const motes = Array.from({ length: 56 }, () => ({
   x: Math.random(), y: Math.random(), size: 0.3 + Math.random() * 1.2,
   speed: 0.5 + Math.random(), phase: Math.random() * Math.PI * 2,
@@ -371,17 +401,41 @@ function resizeCanvas() {
   refreshCanvas();
 }
 
-function glow(x, y, radius, color, opacity, verticalScale = 1) {
-  brush.save();
-  brush.translate(x, y);
-  brush.scale(1, verticalScale);
-  const fill = brush.createRadialGradient(0, 0, 0, 0, 0, radius);
-  fill.addColorStop(0, `rgba(${color},${opacity})`);
-  fill.addColorStop(0.53, `rgba(${color},${opacity * 0.34})`);
-  fill.addColorStop(1, `rgba(${color},0)`);
-  brush.fillStyle = fill;
-  brush.fillRect(-radius, -radius, radius * 2, radius * 2);
-  brush.restore();
+const glowSize = 128;
+const glowMask = document.createElement("canvas");
+glowMask.width = glowMask.height = glowSize;
+const maskBrush = glowMask.getContext("2d");
+const glowSprite = document.createElement("canvas");
+glowSprite.width = glowSprite.height = glowSize;
+const spriteBrush = glowSprite.getContext("2d");
+let glowColor = "";
+
+if (maskBrush) {
+  const center = glowSize / 2;
+  const fade = maskBrush.createRadialGradient(center, center, 0, center, center, center);
+  fade.addColorStop(0, "rgb(255 255 255)");
+  fade.addColorStop(0.53, "rgb(255 255 255 / 0.34)");
+  fade.addColorStop(1, "rgb(255 255 255 / 0)");
+  maskBrush.fillStyle = fade;
+  maskBrush.fillRect(0, 0, glowSize, glowSize);
+}
+
+function tintGlow(color) {
+  if (!spriteBrush || glowColor === color) return;
+  glowColor = color;
+  spriteBrush.clearRect(0, 0, glowSize, glowSize);
+  spriteBrush.drawImage(glowMask, 0, 0);
+  spriteBrush.globalCompositeOperation = "source-in";
+  spriteBrush.fillStyle = `rgb(${color})`;
+  spriteBrush.fillRect(0, 0, glowSize, glowSize);
+  spriteBrush.globalCompositeOperation = "source-over";
+}
+
+function glow(x, y, radius, opacity, verticalScale) {
+  brush.globalAlpha = opacity;
+  const height = radius * verticalScale;
+  brush.drawImage(glowSprite, x - radius, y - height, radius * 2, height * 2);
+  brush.globalAlpha = 1;
 }
 
 function paletteAt(now) {
@@ -392,6 +446,8 @@ function paletteAt(now) {
   return {
     light: target.light.map((value, index) => previousPalette.light[index] + (value - previousPalette.light[index]) * ease),
     rain: previousPalette.rain + (target.rain - previousPalette.rain) * ease,
+    embers: previousPalette.embers + (target.embers - previousPalette.embers) * ease,
+    mist: previousPalette.mist + (target.mist - previousPalette.mist) * ease,
   };
 }
 
@@ -403,7 +459,7 @@ function changeAtmosphere(mood, now) {
 }
 
 function paint(now, still = false, elapsed = 0) {
-  const { light, rain } = paletteAt(now);
+  const { light, rain, embers, mist } = paletteAt(now);
   const ease = still ? 1 : 1 - Math.exp(-elapsed * 0.9);
   dusk += (session.progress - dusk) * ease;
   const color = light.map((value, index) => Math.round(value + ([214, 118, 82][index] - value) * dusk * 0.58)).join(",");
@@ -411,16 +467,19 @@ function paint(now, still = false, elapsed = 0) {
   brush.clearRect(0, 0, width, height);
   brush.fillStyle = `rgba(${color},${0.078 + 0.068 * dusk})`;
   brush.fillRect(0, 0, width, height);
-  glow(width * (0.52 + 0.04 * Math.sin(time * 0.15)), height * 0.56, extent * 0.64, color, 0.41, 0.56);
-  glow(width * (0.31 + 0.11 * Math.sin(time * 0.095)), height * 0.76, extent * 0.56, color, 0.20, 0.26);
-  glow(width * 0.74, height * 0.4, extent * 0.35, color, 0.19, 0.67);
+  tintGlow(color);
+  glow(width * (0.52 + 0.04 * Math.sin(time * 0.15)), height * 0.56, extent * 0.64, 0.41, 0.56);
+  glow(width * (0.31 + 0.11 * Math.sin(time * 0.095)), height * 0.76, extent * 0.56, mist, 0.26);
+  glow(width * 0.74, height * 0.4, extent * 0.35, 0.19, 0.67);
   if (still) return;
 
+  const moteColor = [229, Math.round(216 - embers * 47), Math.round(252 - embers * 142)].join(",");
+  emberLift += elapsed * embers * 6;
   for (const mote of motes) {
     const x = (mote.x * width + Math.sin(time * 0.12 + mote.phase) * 19 + width) % width;
-    const y = (mote.y * height - (time * mote.speed) % height + height) % height;
-    const opacity = (0.18 + Math.sin(time * 0.47 + mote.phase) * 0.1) * (1 - rain * 0.73);
-    brush.fillStyle = `rgba(229,216,252,${opacity})`;
+    const y = (mote.y * height - ((time + emberLift) * mote.speed) % height + height) % height;
+    const opacity = (0.18 + Math.sin(time * 0.47 + mote.phase) * 0.1) * (1 - rain * 0.73) * (1 + embers * 0.65);
+    brush.fillStyle = `rgba(${moteColor},${opacity})`;
     brush.beginPath();
     brush.arc(x, y, mote.size, 0, Math.PI * 2);
     brush.fill();
@@ -476,25 +535,34 @@ const ui = {
   sessionStatus: document.querySelector("#session-status"),
 };
 
-function renderSession() {
-  const playing = session.phase === "playing";
-  const audible = playing && mix.levels.some(Boolean);
+function renderSoundStatus() {
+  const audible = session.phase === "playing" && mix.levels.some(Boolean);
+  if (ui.roomStatus.dataset.playing === String(audible)) return;
   ui.roomStatus.dataset.playing = audible;
   ui.statusText.textContent = audible ? "Sound on" : "Sound off";
+}
+
+function renderSession() {
+  const playing = session.phase === "playing";
+  renderSoundStatus();
   ui.play.disabled = audioPending;
   ui.play.querySelector("use").setAttribute("href", playing ? "#i-pause" : "#i-play");
   ui.play.querySelector("span").textContent = playing ? "Pause" : session.phase === "paused" ? "Resume" : "Start session";
-  if (audioError) {
-    ui.sessionStatus.textContent = "Audio couldn’t start. Try again.";
-  } else {
-    const labels = {
-      idle: "Ready when you are.",
-      playing: mix.duration ? "Session in progress" : "Untimed session",
-      paused: "Session paused",
-      complete: "Session complete",
-    };
-    ui.sessionStatus.textContent = labels[session.phase];
-  }
+  ui.progress.toggleAttribute("hidden", !mix.duration);
+  renderSessionStatus();
+}
+
+function renderSessionStatus() {
+  const labels = {
+    idle: "Ready when you are.",
+    playing: mix.duration
+      ? session.progress >= 0.9 ? "Winding down" : "Session in progress"
+      : "Untimed session",
+    paused: "Session paused",
+    complete: "Session complete",
+  };
+  const status = audioError ? "Audio couldn’t start. Try again." : labels[session.phase];
+  if (ui.sessionStatus.textContent !== status) ui.sessionStatus.textContent = status;
 }
 
 const controls = sounds.map((sound, index) => {
@@ -503,22 +571,23 @@ const controls = sounds.map((sound, index) => {
   channel.innerHTML = `
     <span class="channel-icon" aria-hidden="true"><svg><use href="#i-${sound.icon}"/></svg></span>
     <label class="channel-label" for="level-${index}"><span>${sound.name}</span><output aria-hidden="true"></output></label>
-    <input id="level-${index}" type="range" min="0" max="100" aria-describedby="volume-help">
+    <span class="sr-only" id="level-detail-${index}">${sound.detail}</span>
+    <input id="level-${index}" type="range" min="0" max="100" aria-describedby="level-detail-${index} volume-help">
   `;
   ui.channels.append(channel);
   const slider = channel.querySelector("input");
   const icon = channel.querySelector(".channel-icon");
   const image = icon.querySelector("use");
   const output = channel.querySelector("output");
-  slider.title = "Drag to adjust. Tap the sound icon or press Space to mute or restore.";
+  slider.title = `${sound.detail} Tap the sound icon or press Space to mute or restore.`;
 
   function updateVolume(level) {
     if (level) mix.restore[index] = level;
     mix.levels[index] = level;
     control.render();
     audio.applyMix();
-    renderSession();
-    saveMix();
+    renderSoundStatus();
+    queueMixSave();
   }
 
   function toggleMute() {
@@ -573,6 +642,7 @@ function selectMood(mood) {
 }
 
 ui.moods.forEach((button) => button.addEventListener("click", () => {
+  if (mix.mood === button.dataset.mood) return;
   selectMood(button.dataset.mood);
   renderMix(moodFadeMs / 1000);
   saveMix();
@@ -622,11 +692,17 @@ ui.share.addEventListener("click", async () => {
 
 window.addEventListener("resize", resizeCanvas);
 document.addEventListener("visibilitychange", () => {
-  if (!document.hidden) updateClock();
+  if (document.hidden) {
+    if (pendingSave) saveMix();
+  } else {
+    updateClock();
+  }
   refreshCanvas();
 });
 reducedMotion.addEventListener("change", refreshCanvas);
 window.addEventListener("pagehide", () => {
+  pageHidden = true;
+  if (pendingSave) saveMix();
   cancelAnimationFrame(frame);
   clearInterval(session.interval);
   clearTimeout(shareReset);
@@ -637,6 +713,7 @@ window.addEventListener("pagehide", () => {
   audio.stop(0);
 });
 window.addEventListener("pageshow", () => {
+  pageHidden = false;
   updateClock();
   renderSession();
   refreshCanvas();

@@ -1,0 +1,94 @@
+const assert = require("node:assert/strict");
+const { after, before, test } = require("node:test");
+const { chromium } = require("playwright");
+
+const url = process.env.QUIET_ROOM_URL || "http://127.0.0.1:3000/";
+let browser;
+
+before(async () => {
+  browser = await chromium.launch({ executablePath: process.env.QUIET_ROOM_CHROME });
+});
+after(async () => {
+  await browser?.close();
+});
+
+test("compact mixer supports touch, keyboard and saved mixes", async () => {
+  const context = await browser.newContext({
+    viewport: { width: 320, height: 568 },
+    isMobile: true,
+    hasTouch: true,
+    reducedMotion: "reduce",
+  });
+  try {
+    const page = await context.newPage();
+    await page.goto(url);
+    assert.equal(await page.locator("button, input, select").count(), 12);
+    assert.ok(await page.evaluate(() => document.querySelector("#share").getBoundingClientRect().bottom <= innerHeight));
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320);
+
+    const brown = page.getByRole("slider", { name: "Brown noise" });
+    const box = await brown.boundingBox();
+    await page.touchscreen.tap(box.x + 10, box.y + box.height / 2);
+    assert.equal(await brown.inputValue(), "0");
+    await brown.press("Space");
+    assert.equal(await brown.inputValue(), "60");
+    await brown.press("End");
+    await page.getByRole("button", { name: "Focus", exact: true }).click();
+    assert.equal(await brown.inputValue(), "100");
+
+    // Reload immediately after a change to exercise the pagehide save.
+    await brown.press("ArrowLeft");
+    await page.reload();
+    assert.equal(await brown.inputValue(), "99");
+    await page.goto(new URL("#mix=invalid", url).href);
+    await page.reload();
+    assert.equal(await brown.inputValue(), "99");
+
+    await page.getByRole("button", { name: "Warm Evening" }).click();
+    assert.equal(await page.locator(".eyebrow").evaluate((element) => getComputedStyle(element).color), "rgb(242, 195, 163)");
+  } finally {
+    await context.close();
+  }
+});
+
+test("audio starts on action, survives mood changes and pauses", async () => {
+  const page = await browser.newPage();
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  try {
+    await page.goto(url);
+    assert.equal(await page.evaluate(() => audio.context), null);
+    await page.getByRole("button", { name: "Start session" }).click();
+    await page.getByRole("button", { name: "Pause" }).waitFor();
+
+    const startedAt = await page.evaluate(() => session.started);
+    await page.getByRole("button", { name: "Rain & Night" }).click();
+    await page.getByRole("button", { name: "Warm Evening" }).click();
+    await page.waitForFunction(() => {
+      return paletteAt(performance.now()).embers === 1
+        && Math.abs(audio.layers[1].gain.value - 0.88 * 0.1 ** 1.4) < 0.0001;
+    });
+    assert.equal(await page.evaluate(() => session.started), startedAt);
+    assert.equal(await page.evaluate(() => audio.context.state), "running");
+    await page.getByRole("button", { name: "Pause" }).click();
+    await page.waitForFunction(() => audio.context.state === "suspended");
+
+    await page.getByRole("button", { name: "Resume" }).click();
+    await page.getByRole("button", { name: "Pause" }).waitFor();
+    await page.evaluate(() => {
+      session.started -= 24 * 60_000;
+      updateClock();
+    });
+    await page.getByText("Winding down", { exact: true }).waitFor();
+    assert.equal(await page.getByRole("progressbar").getAttribute("aria-valuetext"), "96% complete");
+    await page.evaluate(() => {
+      session.started -= 2 * 60_000;
+      updateClock();
+    });
+    await page.getByText("Session complete", { exact: true }).waitFor();
+    assert.equal(await page.getByRole("progressbar").getAttribute("aria-valuetext"), "100% complete");
+    assert.deepEqual(errors, []);
+  } finally {
+    await page.close();
+  }
+});

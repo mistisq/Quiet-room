@@ -286,6 +286,7 @@ progress {
   background: #ddd0e71c;
   color: var(--accent);
 }
+progress[hidden] { visibility: hidden; }
 progress::-webkit-progress-bar { background: #ddd0e71c; }
 progress::-webkit-progress-value { background: var(--accent); }
 progress::-moz-progress-bar { background: var(--accent); }
