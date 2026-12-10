@@ -107,9 +107,8 @@ h1 { margin: 0; font: 400 clamp(61px, 8vw, 104px)/.99 Georgia, "Times New Roman"
   border: 1px solid rgb(222 199 249 / 17%);
   border-radius: 25px;
   padding: 24px 26px 22px;
-  background: linear-gradient(150deg, rgb(40 30 51 / 76%), var(--card) 62%);
+  background: linear-gradient(150deg, rgb(40 30 51 / 91%), var(--card) 62%);
   box-shadow: 0 24px 65px #06040e77, inset 0 1px 0 #f1d9ff0b;
-  backdrop-filter: blur(20px);
 }
 .section-heading, .session-heading, .room-footer { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .section-heading { margin-bottom: 12px; min-height: 28px; }

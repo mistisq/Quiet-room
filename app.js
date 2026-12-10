@@ -383,16 +383,23 @@ let width = 1;
 let height = 1;
 let frame = 0;
 let previousFrame = null;
+let nextPaint = 0;
+const frameInterval = 1000 / 60;
 let time = 0;
 let emberLift = 0;
 const motes = Array.from({ length: 56 }, () => ({
-  x: Math.random(), y: Math.random(), size: 0.3 + Math.random() * 1.2,
-  speed: 0.5 + Math.random(), phase: Math.random() * Math.PI * 2,
+  x: Math.random(), y: Math.random(), size: 0.45 + Math.random() * 1.1,
+  speed: 0.5 + Math.random(),
+}));
+const moteGroups = Array.from({ length: 7 }, (_, index) => ({
+  phase: index * Math.PI * 2 / 7,
+  particles: motes.slice(index * 8, (index + 1) * 8),
 }));
 
 function resizeCanvas() {
   if (!brush) return;
-  const ratio = Math.min(devicePixelRatio || 1, 1.25);
+  // Soft lighting and distant particles do not need a full-resolution backing store.
+  const ratio = 0.65;
   width = canvas.clientWidth;
   height = canvas.clientHeight;
   canvas.width = Math.round(width * ratio);
@@ -475,15 +482,21 @@ function paint(now, still = false, elapsed = 0) {
 
   const moteColor = [229, Math.round(216 - embers * 47), Math.round(252 - embers * 142)].join(",");
   emberLift += elapsed * embers * 6;
-  for (const mote of motes) {
-    const x = (mote.x * width + Math.sin(time * 0.12 + mote.phase) * 19 + width) % width;
-    const y = (mote.y * height - ((time + emberLift) * mote.speed) % height + height) % height;
-    const opacity = (0.18 + Math.sin(time * 0.47 + mote.phase) * 0.1) * (1 - rain * 0.73) * (1 + embers * 0.65);
-    brush.fillStyle = `rgba(${moteColor},${opacity})`;
+  brush.fillStyle = `rgb(${moteColor})`;
+  const intensity = (1 - rain * 0.73) * (1 + embers * 0.65);
+  for (const { phase, particles } of moteGroups) {
+    const drift = Math.sin(time * 0.12 + phase) * 19;
+    brush.globalAlpha = (0.18 + Math.sin(time * 0.47 + phase) * 0.1) * intensity;
     brush.beginPath();
-    brush.arc(x, y, mote.size, 0, Math.PI * 2);
+    for (const mote of particles) {
+      const x = (mote.x * width + drift + width) % width;
+      const y = (mote.y * height - ((time + emberLift) * mote.speed) % height + height) % height;
+      brush.moveTo(x + mote.size, y);
+      brush.arc(x, y, mote.size, 0, Math.PI * 2);
+    }
     brush.fill();
   }
+  brush.globalAlpha = 1;
   if (rain < 0.01) return;
   brush.strokeStyle = `rgba(170,204,236,${rain * 0.22})`;
   brush.lineWidth = 0.7;
@@ -498,10 +511,11 @@ function paint(now, still = false, elapsed = 0) {
 }
 
 function animate(now) {
-  // Keep the ambient motion at about 30 fps, including on high-refresh displays.
   frame = requestAnimationFrame(animate);
-  if (previousFrame !== null && now - previousFrame < 31) return;
-  const elapsed = previousFrame === null ? 1 / 30 : Math.min((now - previousFrame) / 1000, 0.1);
+  if (now + 1 < nextPaint) return;
+  if (previousFrame === null) nextPaint = now;
+  nextPaint += Math.max(1, Math.floor((now - nextPaint) / frameInterval) + 1) * frameInterval;
+  const elapsed = previousFrame === null ? 1 / 60 : Math.min((now - previousFrame) / 1000, 0.1);
   previousFrame = now;
   time += elapsed;
   paint(now, false, elapsed);
@@ -511,6 +525,7 @@ function refreshCanvas() {
   if (!brush) return;
   cancelAnimationFrame(frame);
   previousFrame = null;
+  nextPaint = 0;
   if (document.hidden) return;
   if (reducedMotion.matches) {
     paint(performance.now(), true);
@@ -645,7 +660,7 @@ ui.moods.forEach((button) => button.addEventListener("click", () => {
   if (mix.mood === button.dataset.mood) return;
   selectMood(button.dataset.mood);
   renderMix(moodFadeMs / 1000);
-  saveMix();
+  queueMixSave();
 }));
 
 function choose(values) {
@@ -660,7 +675,7 @@ ui.random.addEventListener("click", () => {
   mix.note = choose(notes.filter((note) => note !== ui.note.textContent.slice(1, -1)));
   setDuration(choose(durations.filter((duration) => duration !== mix.duration)));
   renderMix(moodFadeMs / 1000);
-  saveMix();
+  queueMixSave();
 });
 
 const durationList = document.querySelector("#duration-options");
