@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en" data-mood="focus">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#10101b">
+  <meta name="description" content="A quiet place for focus and rest. Make an ambient soundscape and settle in.">
+  <title>Quiet Room — Ambient Soundscape &amp; Focus Room</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <svg class="icon-library" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="i-mark" viewBox="0 0 24 24"><path d="M3 12h2m2-4v8m5-12v16m5-12v8m2-4h2"/></symbol>
+    <symbol id="i-focus" viewBox="0 0 24 24"><path d="M8 4H5a1 1 0 0 0-1 1v3m12-4h3a1 1 0 0 1 1 1v3m0 8v3a1 1 0 0 1-1 1h-3m-8 0H5a1 1 0 0 1-1-1v-3"/><circle cx="12" cy="12" r="3"/></symbol>
+    <symbol id="i-rain" viewBox="0 0 24 24"><path d="M7 15a4 4 0 1 1 1-7.9 5.5 5.5 0 0 1 10.6 2.2 3 3 0 0 1-.6 5.9M9 16l-1 3m5-3-1 3m5-3-1 3"/></symbol>
+    <symbol id="i-ember" viewBox="0 0 24 24"><path d="M12.3 3c.8 4.2-3 5.4-3 8.1 0 1 .5 1.7 1.4 2-.1-1.8 1.1-2.9 2.4-4 2 1.8 4.9 4.1 4.9 7a6 6 0 0 1-12 0c0-3.4 1.5-6.2 6.3-13.1Z"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20.2 15.1A8.5 8.5 0 0 1 8.9 3.8a8.6 8.6 0 1 0 11.3 11.3ZM16 4v4m-2-2h4"/></symbol>
+    <symbol id="i-noise" viewBox="0 0 24 24"><path d="M2 12h3l2-4 3 8 4-10 3 6h5"/></symbol>
+    <symbol id="i-wind" viewBox="0 0 24 24"><path d="M3 8h12a2 2 0 1 0-2-2M2 12h18a2 2 0 1 1-2 2M4 16h8a2 2 0 1 1-2 2"/></symbol>
+    <symbol id="i-muted" viewBox="0 0 24 24"><path d="M11 5 6 9H3v6h3l5 4V5Zm5 4 5 6m0-6-5 6"/></symbol>
+    <symbol id="i-random" viewBox="0 0 24 24"><path d="M3 7h3c5 0 6 10 11 10h4m-3-3 3 3-3 3M3 17h3c1.2 0 2.2-.6 3.1-1.5M14 8.5c.9-.9 1.9-1.5 3-1.5h4m-3-3 3 3-3 3"/></symbol>
+    <symbol id="i-timer" viewBox="0 0 24 24"><circle cx="12" cy="13" r="7"/><path d="M12 9v4l2.5 1.5M9 3h6m-3 0v3m5 2 1.5-1.5"/></symbol>
+    <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M8 5.6a1 1 0 0 0-1 1v10.8a1 1 0 0 0 1.5.86l9-5.4a1 1 0 0 0 0-1.72l-9-5.4a1 1 0 0 0-.5-.14Z"/></symbol>
+    <symbol id="i-pause" viewBox="0 0 24 24"><path d="M9 5v14m6-14v14" stroke-width="3"/></symbol>
+    <symbol id="i-link" viewBox="0 0 24 24"><path d="m10 13 4-4m-6 7-1 1a3.5 3.5 0 0 1-5-5l4-4a3.5 3.5 0 0 1 5 0m2 8a3.5 3.5 0 0 0 5 0l4-4a3.5 3.5 0 0 0-5-5l-1 1" transform="translate(1 0) scale(.92 1)"/></symbol>
+  </svg>
+
+  <div class="landscape" aria-hidden="true"></div>
+  <canvas id="atmosphere" aria-hidden="true"></canvas>
+
+  <header class="site-header">
+    <div class="wordmark"><span class="brand-icon"><svg><use href="#i-mark"/></svg></span>Quiet Room</div>
+    <div id="room-status" class="room-status" role="status"><span></span><span id="status-text">Sound off</span></div>
+  </header>
+
+  <main>
+    <div class="intro">
+      <p class="eyebrow">Ambient soundscape <span aria-hidden="true">·</span> Focus room</p>
+      <h1>Quiet Room</h1>
+      <p class="intro-text">A quiet place to focus, unwind, or drift off.</p>
+    </div>
+
+    <div class="room">
+      <section class="mood-section" aria-labelledby="mood-title">
+        <div class="section-heading">
+          <h2 id="mood-title">Choose a mood</h2>
+          <button id="random" class="random" type="button"><svg aria-hidden="true"><use href="#i-random"/></svg>Random Vibe</button>
+        </div>
+        <div class="moods">
+          <button class="mood" type="button" data-mood="focus" aria-pressed="true">
+            <svg aria-hidden="true"><use href="#i-focus"/></svg><span>Focus</span>
+          </button>
+          <button class="mood" type="button" data-mood="rain" aria-pressed="false">
+            <svg aria-hidden="true"><use href="#i-rain"/></svg><span>Rain &amp; Night</span>
+          </button>
+          <button class="mood" type="button" data-mood="warm" aria-pressed="false">
+            <svg aria-hidden="true"><use href="#i-ember"/></svg><span>Warm Evening</span>
+          </button>
+          <button class="mood" type="button" data-mood="calm" aria-pressed="false">
+            <svg aria-hidden="true"><use href="#i-moon"/></svg><span>Deep Calm</span>
+          </button>
+        </div>
+      </section>
+
+      <section class="mix-section" aria-labelledby="mix-title">
+        <div class="section-heading">
+          <h2 id="mix-title">Sound mixer</h2>
+          <p id="mixer-hint">Tap a sound icon to mute or restore</p>
+        </div>
+        <div id="channels" class="channels"></div>
+        <p class="sr-only" id="volume-help">Use the arrow keys to adjust volume. Press Space or Enter to mute or restore.</p>
+      </section>
+
+      <section class="session" aria-labelledby="session-title">
+        <div class="session-heading">
+          <div class="session-label">
+            <span class="timer-icon"><svg aria-hidden="true"><use href="#i-timer"/></svg></span>
+            <div><h2 id="session-title">Session timer</h2><p id="session-status" role="status">Ready when you are.</p></div>
+          </div>
+          <div class="session-actions">
+            <div class="duration">
+              <select id="duration" aria-label="Session duration">
+                <option value="25">25 min</option>
+                <option value="45">45 min</option>
+                <option value="90">90 min</option>
+                <option value="0">No Timer</option>
+              </select>
+              <svg aria-hidden="true"><use href="#i-chevron"/></svg>
+            </div>
+            <button id="play" type="button" class="play"><svg aria-hidden="true"><use href="#i-play"/></svg><span>Start session</span></button>
+          </div>
+        </div>
+        <progress id="progress" aria-label="Session progress" max="100" value="0"></progress>
+      </section>
+    </div>
+
+    <footer class="room-footer">
+      <p id="note" aria-live="polite">“One thing at a time is enough.”</p>
+      <button id="share" type="button" class="share"><svg aria-hidden="true"><use href="#i-link"/></svg><span>Copy mix link</span></button>
+      <span id="share-status" class="sr-only" role="status"></span>
+    </footer>
+  </main>
+</body>
+</html>
