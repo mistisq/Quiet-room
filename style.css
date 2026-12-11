@@ -10,7 +10,7 @@
   --card: rgb(21 17 30 / 83%);
   --line: rgb(225 206 255 / 13%);
   --field: rgb(221 199 254 / 5%);
-  --mood-duration: 950ms;
+  --mood-duration: 540ms;
   --mood-ease: cubic-bezier(.333, 0, .667, 1);
 }
 
@@ -47,17 +47,30 @@ svg { display: block; width: 20px; height: 20px; fill: none; stroke: currentColo
   opacity: 0;
   background:
     radial-gradient(ellipse 70% 49% at 54% 56%, rgb(var(--light) / .41), rgb(var(--light) / .14) 53%, transparent),
-    radial-gradient(ellipse 62% 27% at 32% 76%, rgb(var(--light) / var(--mist)), transparent),
-    radial-gradient(ellipse 39% 38% at 73% 40%, rgb(var(--light) / .19), transparent),
     rgb(var(--light) / .078);
   visibility: hidden;
   transition: opacity var(--mood-duration) var(--mood-ease),
     visibility 0s var(--mood-duration);
 }
-.focus-light { --light: 145 104 205; --mist: .2; }
-.rain-light { --light: 74 137 198; --mist: .15; }
-.warm-light { --light: 200 110 73; --mist: .14; }
-.calm-light { --light: 72 159 144; --mist: .31; }
+/* The main fade only composites one soft glow per mood. Layer the mist on once it settles. */
+.lighting::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse 62% 27% at 32% 76%, rgb(var(--detail-light) / var(--mist)), transparent),
+    radial-gradient(ellipse 39% 38% at 73% 40%, rgb(var(--detail-light) / .19), transparent);
+  opacity: 1;
+  transition: opacity .38s ease;
+}
+.lighting { --detail-light: 145 104 205; --mist: .2; }
+.lighting[data-details="rain"] { --detail-light: 74 137 198; --mist: .15; }
+.lighting[data-details="warm"] { --detail-light: 200 110 73; --mist: .14; }
+.lighting[data-details="calm"] { --detail-light: 72 159 144; --mist: .31; }
+.focus-light { --light: 145 104 205; }
+.rain-light { --light: 74 137 198; }
+.warm-light { --light: 200 110 73; }
+.calm-light { --light: 72 159 144; }
 [data-mood="focus"] .focus-light,
 [data-mood="rain"] .rain-light,
 [data-mood="warm"] .warm-light,
@@ -86,6 +99,12 @@ svg { display: block; width: 20px; height: 20px; fill: none; stroke: currentColo
 .particles.embers { animation-duration: 95s; }
 [data-mood="rain"] .particles.rain,
 [data-mood="warm"] .particles.embers { opacity: 1; visibility: visible; transition-delay: 0s; }
+[data-lightweight] .lighting::before { opacity: 0; transition-duration: .10s; }
+:root[data-lightweight] #atmosphere .particles {
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity .10s ease-out, visibility 0s .10s;
+}
 #atmosphere[data-paused] .particles { animation-play-state: paused; }
 @keyframes drift-particles {
   to { transform: translateY(-50%); }
@@ -390,7 +409,7 @@ progress::-moz-progress-bar { background: var(--accent); }
   #mixer-hint { max-width: 120px; text-align: right; }
 }
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { transition-duration: 0s !important; transition-delay: 0s !important; }
+  *, *::before, *::after { transition-duration: 0s !important; transition-delay: 0s !important; transition-delay: 0s !important; }
   .particles { display: none; }
 }
 @media (min-width: 561px) and (max-height: 820px) {
