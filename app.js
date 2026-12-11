@@ -695,14 +695,17 @@ let shareReset = 0;
 
 ui.share.addEventListener("click", async () => {
   const caption = ui.share.querySelector("span");
-  const url = shareURL();
+  const localURL = shareURL();
+  const nativeApp = new URLSearchParams(location.search).get("native") === "1";
+  const url = nativeApp ? "https://quiet-rooms.pages.dev/" + new URL(localURL).hash : localURL;
   clearTimeout(shareReset);
   try {
-    await navigator.clipboard.writeText(url);
+    if (window.QuietRoomNative) window.QuietRoomNative.copyText(url);
+    else await navigator.clipboard.writeText(url);
     caption.textContent = "Link copied";
     ui.shareStatus.textContent = "Mix link copied to your clipboard.";
   } catch {
-    history.replaceState(null, "", url);
+    history.replaceState(null, "", localURL);
     caption.textContent = "Link in address bar";
     ui.shareStatus.textContent = "Copy the mix link from the address bar.";
   }
