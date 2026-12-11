@@ -61,6 +61,8 @@ test("compact mixer supports touch, keyboard and saved mixes", async () => {
 
     await page.getByRole("button", { name: "Warm Evening" }).click();
     assert.equal(await page.locator(".eyebrow").evaluate((element) => getComputedStyle(element).color), "rgb(242, 195, 163)");
+    assert.equal(await page.locator(".warm-light").evaluate((element) => getComputedStyle(element).opacity), "1");
+    assert.equal(await page.locator(".particles:visible").count(), 0);
   } finally {
     await context.close();
   }
@@ -79,17 +81,18 @@ test("audio starts on action, survives mood changes and pauses", async () => {
     const startedAt = await page.evaluate(() => session.started);
     await page.getByRole("button", { name: "Rain & Night" }).click();
     await page.waitForFunction(() => {
-      const { rain } = paletteAt(performance.now());
+      const rain = Number(getComputedStyle(document.querySelector(".rain-light")).opacity);
       return rain > 0.15 && rain < 0.85;
     });
     const interruption = await page.evaluate(() => {
-      const before = paletteAt(performance.now()).rain;
+      const rain = document.querySelector(".rain-light");
+      const before = Number(getComputedStyle(rain).opacity);
       document.querySelector('.mood[data-mood="warm"]').click();
-      return Math.abs(before - paletteAt(performance.now()).rain);
+      return Math.abs(before - Number(getComputedStyle(rain).opacity));
     });
     assert.ok(interruption < 0.05, "A rapid mood switch should preserve the current visual blend");
     await page.waitForFunction(() => {
-      return paletteAt(performance.now()).embers === 1
+      return getComputedStyle(document.querySelector(".particles.embers")).opacity === "1"
         && Math.abs(audio.layers[1].gain.value - 0.88 * 0.1 ** 1.4) < 0.0001;
     });
     assert.equal(await page.evaluate(() => session.started), startedAt);
@@ -105,6 +108,7 @@ test("audio starts on action, survives mood changes and pauses", async () => {
     });
     await page.getByText("Winding down", { exact: true }).waitFor();
     assert.equal(await page.getByRole("progressbar").getAttribute("aria-valuetext"), "96% complete");
+    assert.ok(await page.locator("#dusk-light").evaluate((element) => Number(element.style.opacity) >= 0.96));
     await page.evaluate(() => {
       session.started -= 2 * 60_000;
       updateClock();

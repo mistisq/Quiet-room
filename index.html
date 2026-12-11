@@ -28,7 +28,18 @@
   </svg>
 
   <div class="landscape" aria-hidden="true"></div>
-  <canvas id="atmosphere" aria-hidden="true"></canvas>
+  <div id="atmosphere" aria-hidden="true">
+    <div class="lighting">
+      <div class="mood-light focus-light"></div>
+      <div class="mood-light rain-light"></div>
+      <div class="mood-light warm-light"></div>
+      <div class="mood-light calm-light"></div>
+      <div id="dusk-light" class="mood-light"></div>
+    </div>
+    <canvas class="particles motes"></canvas>
+    <canvas class="particles rain"></canvas>
+    <canvas class="particles embers"></canvas>
+  </div>
 
   <header class="site-header">
     <div class="wordmark"><span class="brand-icon"><svg><use href="#i-mark"/></svg></span>Quiet Room</div>
