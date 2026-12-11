@@ -8,10 +8,10 @@ const moods = {
   calm: { levels: [37, 0, 12, 55], light: [72, 159, 144], rain: 0, embers: 0, mist: 0.31, note: "There is nowhere else you need to be right now." },
 };
 const sounds = [
-  { name: "Brown noise", icon: "noise", detail: "A steady, low rumble." },
-  { name: "Rain", icon: "rain", detail: "Light drops over a steady rain bed." },
-  { name: "Fireplace", icon: "ember", detail: "Soft crackles with the occasional pop." },
-  { name: "Wind & surf", icon: "wind", detail: "Slow swells of wind and distant waves." },
+  { name: "Brown noise", icon: "noise", file: "brown-noise.mp3", detail: "A steady, low rumble." },
+  { name: "Rain", icon: "rain", file: "rain.mp3", detail: "Light drops over a steady rain bed." },
+  { name: "Fireplace", icon: "ember", file: "fireplace.mp3", detail: "Soft crackles with the occasional pop." },
+  { name: "Wind & surf", icon: "wind", file: "wind-lake.mp3", detail: "Wind and water recorded at a lake." },
 ];
 const notes = [
   "Take the next small step.",
@@ -86,7 +86,7 @@ function shareURL() {
   return url.href;
 }
 
-/* Offline Web Audio engine */
+/* Web Audio engine */
 class SoundEngine {
   constructor() {
     this.context = null;
@@ -98,15 +98,16 @@ class SoundEngine {
     if (!this.context) {
       const Audio = window.AudioContext || window.webkitAudioContext;
       this.context = new Audio();
-      this.build();
     }
     clearTimeout(this.suspendTimer);
     await this.context.resume();
+    this.loading ??= this.build();
+    await this.loading;
     this.applyMix();
     this.ramp(this.master.gain, 0.78, 0.22);
   }
 
-  build() {
+  async build() {
     const audio = this.context;
     this.master = audio.createGain();
     this.master.gain.value = 0;
@@ -121,28 +122,67 @@ class SoundEngine {
       return gain;
     });
 
-    this.loop(this.noise("brown", 9))
-      .connect(this.filter("highpass", 55))
-      .connect(this.filter("lowpass", 520))
-      .connect(this.layers[0]);
+    const Decoder = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+    const decoder = Decoder ? new Decoder(1, 1, Math.min(audio.sampleRate, 24000)) : audio;
+    const recorded = await Promise.all(sounds.map(({ file }) => this.loadRecording(file, decoder)));
+    recorded.forEach((buffer, index) => {
+      if (buffer) {
+        const loopStart = this.blendLoop(buffer, 0.65);
+        this.loop(buffer, loopStart).connect(this.layers[index]);
+      } else {
+        this.connectFallback(index);
+      }
+    });
+  }
 
-    this.loop(this.noise("rain", 17))
-      .connect(this.filter("highpass", 680))
-      .connect(this.filter("lowpass", 6800))
-      .connect(this.layers[1]);
+  async loadRecording(file, decoder) {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 5000);
+    try {
+      const response = await fetch(`sounds/${file}`, { signal: controller.signal });
+      if (!response.ok) return null;
+      const buffer = await decoder.decodeAudioData(await response.arrayBuffer());
+      return buffer.duration > 1.3 ? buffer : null;
+    } catch {
+      // The synthesized layer keeps the mixer usable offline or with a missing file.
+      return null;
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
 
-    this.loop(this.noise("fire", 19))
-      .connect(this.filter("highpass", 235))
-      .connect(this.filter("lowpass", 3900))
-      .connect(this.layers[2]);
-
-    const surf = this.filter("lowpass", 650);
-    const swell = audio.createGain();
-    swell.gain.value = 0.62;
-    this.loop(this.noise("surf", 15)).connect(surf)
-      .connect(this.filter("highpass", 115)).connect(swell).connect(this.layers[3]);
-    this.modulate(surf.frequency, 0.084, 265);
-    this.modulate(swell.gain, 0.084, 0.34);
+  connectFallback(index) {
+    const output = this.layers[index];
+    switch (index) {
+      case 0:
+        this.loop(this.noise("brown", 9))
+          .connect(this.filter("highpass", 55))
+          .connect(this.filter("lowpass", 520))
+          .connect(output);
+        break;
+      case 1:
+        this.loop(this.noise("rain", 17))
+          .connect(this.filter("highpass", 680))
+          .connect(this.filter("lowpass", 6800))
+          .connect(output);
+        break;
+      case 2:
+        this.loop(this.noise("fire", 19))
+          .connect(this.filter("highpass", 235))
+          .connect(this.filter("lowpass", 3900))
+          .connect(output);
+        break;
+      case 3: {
+        const surf = this.filter("lowpass", 650);
+        const swell = this.context.createGain();
+        swell.gain.value = 0.62;
+        this.loop(this.noise("surf", 15)).connect(surf)
+          .connect(this.filter("highpass", 115)).connect(swell).connect(output);
+        this.modulate(surf.frequency, 0.084, 265);
+        this.modulate(swell.gain, 0.084, 0.34);
+        break;
+      }
+    }
   }
 
   noise(kind, seconds) {
@@ -179,15 +219,23 @@ class SoundEngine {
         }
       }
       if (kind === "rain" || kind === "fire") this.addImpacts(samples, rate, kind === "rain");
+    }
+    this.blendLoop(buffer, 0.12);
+    return buffer;
+  }
 
-      // Blend into the opening samples, then loop from the end of that overlap.
-      const tail = samples.length - seam;
+  blendLoop(buffer, seconds) {
+    // Blend into the opening samples, then loop from the end of that overlap.
+    const seam = Math.round(buffer.sampleRate * seconds);
+    const tail = buffer.length - seam;
+    for (let channel = 0; channel < buffer.numberOfChannels; channel++) {
+      const samples = buffer.getChannelData(channel);
       for (let i = 0; i < seam; i++) {
         const phase = i / (seam - 1) * Math.PI / 2;
         samples[tail + i] = samples[tail + i] * Math.cos(phase) + samples[i] * Math.sin(phase);
       }
     }
-    return buffer;
+    return seam / buffer.sampleRate;
   }
 
   addImpacts(samples, rate, rain) {
@@ -211,11 +259,11 @@ class SoundEngine {
     }
   }
 
-  loop(buffer) {
+  loop(buffer, loopStart = Math.round(buffer.sampleRate * 0.12) / buffer.sampleRate) {
     const source = this.context.createBufferSource();
     source.buffer = buffer;
     source.loop = true;
-    source.loopStart = Math.round(buffer.sampleRate * 0.12) / buffer.sampleRate;
+    source.loopStart = loopStart;
     source.start(0, source.loopStart);
     return source;
   }
@@ -281,7 +329,7 @@ class SoundEngine {
   }
 
   stop(fadeSeconds = 0.32) {
-    if (!this.context) return;
+    if (!this.master) return;
     clearTimeout(this.suspendTimer);
     this.ramp(this.master.gain, 0, fadeSeconds / 5);
     this.suspendTimer = setTimeout(() => {
@@ -576,7 +624,8 @@ function renderSessionStatus() {
     paused: "Session paused",
     complete: "Session complete",
   };
-  const status = audioError ? "Audio couldn’t start. Try again." : labels[session.phase];
+  const status = audioError ? "Audio couldn’t start. Try again."
+    : audioPending ? "Loading audio…" : labels[session.phase];
   if (ui.sessionStatus.textContent !== status) ui.sessionStatus.textContent = status;
 }
 
