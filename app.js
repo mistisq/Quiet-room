@@ -2,10 +2,10 @@
 
 /* Presets and saved mixes */
 const moods = {
-  focus: { levels: [60, 32, 0, 18], light: [145, 104, 205], rain: 0, embers: 0, mist: 0.2, note: "One thing at a time is enough." },
-  rain: { levels: [25, 76, 0, 28], light: [74, 137, 198], rain: 1, embers: 0, mist: 0.15, note: "Let the rain fill the space." },
-  warm: { levels: [23, 10, 62, 14], light: [200, 110, 73], rain: 0, embers: 1, mist: 0.14, note: "Leave a little space at the end of the day." },
-  calm: { levels: [37, 0, 12, 55], light: [72, 159, 144], rain: 0, embers: 0, mist: 0.31, note: "There is nowhere else you need to be right now." },
+  focus: { levels: [60, 32, 0, 18], note: "One thing at a time is enough." },
+  rain: { levels: [25, 76, 0, 28], note: "Let the rain fill the space." },
+  warm: { levels: [23, 10, 62, 14], note: "Leave a little space at the end of the day." },
+  calm: { levels: [37, 0, 12, 55], note: "There is nowhere else you need to be right now." },
 };
 const sounds = [
   { name: "Brown noise", icon: "noise", file: "brown-noise.mp3", detail: "A steady, low rumble." },
@@ -364,7 +364,8 @@ function updateClock() {
       ui.progress.setAttribute("aria-valuetext", description);
     }
   }
-  if (reducedMotion.matches && brush && !document.hidden) paint(performance.now(), true);
+  const dusk = String(Math.round(session.progress * 1000) / 1000);
+  if (duskLight.style.opacity !== dusk) duskLight.style.opacity = dusk;
   if (session.phase === "playing" && length && session.progress >= 1) {
     session.phase = "complete";
     session.elapsed = length;
@@ -419,167 +420,69 @@ function setDuration(duration) {
   updateClock();
 }
 
-/* Canvas lighting, drifting mist and rain */
-const canvas = document.querySelector("#atmosphere");
-const brush = canvas.getContext("2d");
+/* Rasterize each particle field on resize. CSS scrolls the two identical tiles. */
+const atmosphere = document.querySelector("#atmosphere");
+const duskLight = document.querySelector("#dusk-light");
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
-let atmosphereMood = mix.mood;
-let previousPalette = moods[atmosphereMood];
-let moodChangedAt = -moodFadeMs;
-let dusk = 0;
-let width = 1;
-let height = 1;
-let frame = 0;
-let previousFrame = null;
-let nextPaint = 0;
-const frameInterval = 1000 / 60;
-let time = 0;
-let emberLift = 0;
-const motes = Array.from({ length: 56 }, () => ({
-  x: Math.random(), y: Math.random(), size: 0.45 + Math.random() * 1.1,
-  speed: 0.5 + Math.random(),
+const fields = [...atmosphere.querySelectorAll("canvas")].map((surface) => ({
+  surface,
+  brush: surface.getContext("2d"),
+  rain: surface.classList.contains("rain"),
+  color: surface.classList.contains("embers") ? "rgb(240 166 111)" : "rgb(223 212 247)",
+  particles: Array.from({ length: 52 }, () => ({
+    x: Math.random(),
+    y: Math.random(),
+    size: Math.random(),
+    opacity: 0.12 + Math.random() * 0.22,
+  })),
 }));
-const moteGroups = Array.from({ length: 7 }, (_, index) => ({
-  phase: index * Math.PI * 2 / 7,
-  particles: motes.slice(index * 8, (index + 1) * 8),
-}));
+let resizeFrame = 0;
+let tileWidth = 0;
+let tileHeight = 0;
 
-function resizeCanvas() {
-  if (!brush) return;
-  // Soft lighting and distant particles do not need a full-resolution backing store.
-  const ratio = 0.65;
-  width = canvas.clientWidth;
-  height = canvas.clientHeight;
-  canvas.width = Math.round(width * ratio);
-  canvas.height = Math.round(height * ratio);
-  brush.setTransform(ratio, 0, 0, ratio, 0, 0);
-  refreshCanvas();
-}
+function resizeParticles() {
+  resizeFrame = 0;
+  if (reducedMotion.matches || document.hidden) return;
+  const width = atmosphere.clientWidth;
+  const height = atmosphere.clientHeight;
+  if (!width || !height || (width === tileWidth && height === tileHeight)) return;
+  tileWidth = width;
+  tileHeight = height;
 
-const glowSize = 128;
-const glowMask = document.createElement("canvas");
-glowMask.width = glowMask.height = glowSize;
-const maskBrush = glowMask.getContext("2d");
-const glowSprite = document.createElement("canvas");
-glowSprite.width = glowSprite.height = glowSize;
-const spriteBrush = glowSprite.getContext("2d");
-let glowColor = "";
-
-if (maskBrush) {
-  const center = glowSize / 2;
-  const fade = maskBrush.createRadialGradient(center, center, 0, center, center, center);
-  fade.addColorStop(0, "rgb(255 255 255)");
-  fade.addColorStop(0.53, "rgb(255 255 255 / 0.34)");
-  fade.addColorStop(1, "rgb(255 255 255 / 0)");
-  maskBrush.fillStyle = fade;
-  maskBrush.fillRect(0, 0, glowSize, glowSize);
-}
-
-function tintGlow(color) {
-  if (!spriteBrush || glowColor === color) return;
-  glowColor = color;
-  spriteBrush.clearRect(0, 0, glowSize, glowSize);
-  spriteBrush.drawImage(glowMask, 0, 0);
-  spriteBrush.globalCompositeOperation = "source-in";
-  spriteBrush.fillStyle = `rgb(${color})`;
-  spriteBrush.fillRect(0, 0, glowSize, glowSize);
-  spriteBrush.globalCompositeOperation = "source-over";
-}
-
-function glow(x, y, radius, opacity, verticalScale) {
-  brush.globalAlpha = opacity;
-  const height = radius * verticalScale;
-  brush.drawImage(glowSprite, x - radius, y - height, radius * 2, height * 2);
-  brush.globalAlpha = 1;
-}
-
-function paletteAt(now) {
-  const progress = clamp((now - moodChangedAt) / moodFadeMs, 0, 1);
-  const target = moods[atmosphereMood];
-  if (progress === 1 || reducedMotion.matches) return target;
-  const ease = progress * progress * (3 - 2 * progress);
-  return {
-    light: target.light.map((value, index) => previousPalette.light[index] + (value - previousPalette.light[index]) * ease),
-    rain: previousPalette.rain + (target.rain - previousPalette.rain) * ease,
-    embers: previousPalette.embers + (target.embers - previousPalette.embers) * ease,
-    mist: previousPalette.mist + (target.mist - previousPalette.mist) * ease,
-  };
-}
-
-function changeAtmosphere(mood, now) {
-  if (mood === atmosphereMood) return;
-  previousPalette = paletteAt(now);
-  atmosphereMood = mood;
-  moodChangedAt = now;
-}
-
-function paint(now, still = false, elapsed = 0) {
-  const { light, rain, embers, mist } = paletteAt(now);
-  const ease = still ? 1 : 1 - Math.exp(-elapsed * 0.9);
-  dusk += (session.progress - dusk) * ease;
-  const color = light.map((value, index) => Math.round(value + ([214, 118, 82][index] - value) * dusk * 0.58)).join(",");
-  const extent = Math.max(width, height);
-  brush.clearRect(0, 0, width, height);
-  brush.fillStyle = `rgba(${color},${0.078 + 0.068 * dusk})`;
-  brush.fillRect(0, 0, width, height);
-  tintGlow(color);
-  glow(width * (0.52 + 0.04 * Math.sin(time * 0.15)), height * 0.56, extent * 0.64, 0.41, 0.56);
-  glow(width * (0.31 + 0.11 * Math.sin(time * 0.095)), height * 0.76, extent * 0.56, mist, 0.26);
-  glow(width * 0.74, height * 0.4, extent * 0.35, 0.19, 0.67);
-  if (still) return;
-
-  const moteColor = [229, Math.round(216 - embers * 47), Math.round(252 - embers * 142)].join(",");
-  emberLift += elapsed * embers * 6;
-  brush.fillStyle = `rgb(${moteColor})`;
-  const intensity = (1 - rain * 0.73) * (1 + embers * 0.65);
-  for (const { phase, particles } of moteGroups) {
-    const drift = Math.sin(time * 0.12 + phase) * 19;
-    brush.globalAlpha = (0.18 + Math.sin(time * 0.47 + phase) * 0.1) * intensity;
-    brush.beginPath();
-    for (const mote of particles) {
-      const x = (mote.x * width + drift + width) % width;
-      const y = (mote.y * height - ((time + emberLift) * mote.speed) % height + height) % height;
-      brush.moveTo(x + mote.size, y);
-      brush.arc(x, y, mote.size, 0, Math.PI * 2);
+  for (const { surface, brush, rain, color, particles } of fields) {
+    if (!brush) continue;
+    const pixelsPerTile = Math.ceil(height * 0.65);
+    surface.width = Math.ceil(width * 0.65);
+    surface.height = pixelsPerTile * 2;
+    brush.setTransform(surface.width / width, 0, 0, pixelsPerTile / height, 0, 0);
+    brush.fillStyle = color;
+    brush.strokeStyle = "rgb(170 204 236)";
+    brush.lineWidth = 0.9;
+    for (const particle of particles) {
+      const x = particle.x * width;
+      const y = particle.y * height;
+      brush.globalAlpha = particle.opacity;
+      brush.beginPath();
+      // Draw over both seams so particles stay continuous as the tile wraps.
+      for (const offset of [-height, 0, height, height * 2]) {
+        const top = y + offset;
+        if (rain) {
+          brush.moveTo(x, top);
+          brush.lineTo(x - 2, top + 9 + particle.size * 13);
+        } else {
+          const radius = 0.55 + particle.size * 0.95;
+          brush.moveTo(x + radius, top);
+          brush.arc(x, top, radius, 0, Math.PI * 2);
+        }
+      }
+      if (rain) brush.stroke();
+      else brush.fill();
     }
-    brush.fill();
   }
-  brush.globalAlpha = 1;
-  if (rain < 0.01) return;
-  brush.strokeStyle = `rgba(170,204,236,${rain * 0.22})`;
-  brush.lineWidth = 0.7;
-  brush.beginPath();
-  for (const drop of motes) {
-    const y = (drop.y * height + time * (72 + drop.speed * 75)) % height;
-    const x = (drop.x * width - y * 0.13 + width) % width;
-    brush.moveTo(x, y);
-    brush.lineTo(x - 1.8, y + 8 + drop.size * 9);
-  }
-  brush.stroke();
 }
 
-function animate(now) {
-  frame = requestAnimationFrame(animate);
-  if (now + 1 < nextPaint) return;
-  if (previousFrame === null) nextPaint = now;
-  nextPaint += Math.max(1, Math.floor((now - nextPaint) / frameInterval) + 1) * frameInterval;
-  const elapsed = previousFrame === null ? 1 / 60 : Math.min((now - previousFrame) / 1000, 0.1);
-  previousFrame = now;
-  time += elapsed;
-  paint(now, false, elapsed);
-}
-
-function refreshCanvas() {
-  if (!brush) return;
-  cancelAnimationFrame(frame);
-  previousFrame = null;
-  nextPaint = 0;
-  if (document.hidden) return;
-  if (reducedMotion.matches) {
-    paint(performance.now(), true);
-  } else {
-    frame = requestAnimationFrame(animate);
-  }
+function queueParticleResize() {
+  if (!resizeFrame) resizeFrame = requestAnimationFrame(resizeParticles);
 }
 
 /* UI bindings */
@@ -686,15 +589,13 @@ const controls = sounds.map((sound, index) => {
 });
 
 function renderMix(fadeSeconds) {
-  const now = performance.now();
-  changeAtmosphere(mix.mood, now);
-  document.documentElement.dataset.mood = mix.mood;
+  const root = document.documentElement;
+  if (root.dataset.mood !== mix.mood) root.dataset.mood = mix.mood;
   ui.moods.forEach((button) => button.setAttribute("aria-pressed", button.dataset.mood === mix.mood));
   renderDuration();
   ui.note.textContent = `“${mix.note}”`;
   controls.forEach((control) => control.render());
   audio.applyMix(fadeSeconds);
-  if (reducedMotion.matches && brush) paint(now, true);
   renderSession();
 }
 
@@ -813,20 +714,22 @@ ui.share.addEventListener("click", async () => {
   }, 2400);
 });
 
-window.addEventListener("resize", resizeCanvas);
+window.addEventListener("resize", queueParticleResize);
 document.addEventListener("visibilitychange", () => {
+  atmosphere.toggleAttribute("data-paused", document.hidden);
   if (document.hidden) {
     if (pendingSave) saveMix();
   } else {
     updateClock();
+    queueParticleResize();
   }
-  refreshCanvas();
 });
-reducedMotion.addEventListener("change", refreshCanvas);
+reducedMotion.addEventListener("change", queueParticleResize);
 window.addEventListener("pagehide", () => {
   pageHidden = true;
   if (pendingSave) saveMix();
-  cancelAnimationFrame(frame);
+  cancelAnimationFrame(resizeFrame);
+  resizeFrame = 0;
   clearInterval(session.interval);
   clearTimeout(shareReset);
   if (session.phase === "playing") {
@@ -837,11 +740,12 @@ window.addEventListener("pagehide", () => {
 });
 window.addEventListener("pageshow", () => {
   pageHidden = false;
+  atmosphere.toggleAttribute("data-paused", document.hidden);
   updateClock();
   renderSession();
-  refreshCanvas();
+  queueParticleResize();
 });
 
 renderMix();
-resizeCanvas();
+queueParticleResize();
 saveMix();
