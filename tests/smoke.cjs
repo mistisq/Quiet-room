@@ -116,3 +116,46 @@ test("audio starts on action, survives mood changes and pauses", async () => {
     await page.close();
   }
 });
+
+test("plays the bundled recordings with a fallback for a missing track", async () => {
+  const page = await browser.newPage();
+  const paths = [];
+  page.on("request", (request) => {
+    const path = new URL(request.url()).pathname;
+    if (path.endsWith(".mp3")) paths.push(path.split("/").at(-1));
+  });
+  try {
+    await page.addInitScript(() => {
+      window.startedLoops = [];
+      const start = AudioBufferSourceNode.prototype.start;
+      AudioBufferSourceNode.prototype.start = function (...args) {
+        window.startedLoops.push({
+          duration: this.buffer.duration,
+          offset: this.loopStart,
+          loop: this.loop,
+        });
+        return start.apply(this, args);
+      };
+    });
+    await page.route("**/sounds/rain.mp3", (route) => route.abort());
+    await page.goto(url);
+    assert.deepEqual(paths, []);
+    await page.getByRole("button", { name: "Start session" }).click();
+    await page.getByRole("button", { name: "Pause" }).waitFor();
+    assert.deepEqual(paths.sort(), ["brown-noise.mp3", "fireplace.mp3", "rain.mp3", "wind-lake.mp3"]);
+    const loops = await page.evaluate(() => window.startedLoops);
+    assert.equal(loops.length, 4);
+    assert.ok(loops.every(({ loop }) => loop));
+    assert.deepEqual(loops.map(({ duration }) => Math.floor(duration)), [34, 17, 47, 36]);
+    assert.deepEqual(loops.map(({ offset }) => offset), [0.65, 0.12, 0.65, 0.65]);
+
+    await page.unroute("**/sounds/rain.mp3");
+    await page.reload();
+    await page.getByRole("button", { name: "Start session" }).click();
+    await page.getByRole("button", { name: "Pause" }).waitFor();
+    const recorded = await page.evaluate(() => window.startedLoops);
+    assert.deepEqual(recorded.map(({ duration }) => Math.floor(duration)), [34, 42, 47, 36]);
+  } finally {
+    await page.close();
+  }
+});
