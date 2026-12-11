@@ -28,4 +28,4 @@ jobs:
           export QUIET_ROOM_CHROME="$(command -v google-chrome)"
           python3 -m http.server 3000 --bind 127.0.0.1 > "$RUNNER_TEMP/quiet-room-server.log" 2>&1 &
           curl --silent --show-error --fail --retry 5 --retry-connrefused http://127.0.0.1:3000/ -o /dev/null
-          node --test tests/smoke.cjs
+          node --test tests/smoke.cjs tests/downloads.cjs

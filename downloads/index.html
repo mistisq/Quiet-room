@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#151120">
+  <meta name="description" content="Download Quiet Room for Android or Windows, or try it in your browser.">
+  <title>Download Quiet Room</title>
+  <style>
+    :root { color-scheme: dark; font-family: system-ui, sans-serif; color: #f4eff9; background: #14111f; }
+    * { box-sizing: border-box; }
+    body {
+      display: grid; min-height: 100svh; margin: 0; padding: 28px 18px; place-items: center;
+      background: linear-gradient(#15112079, #151120eb), url(dusk.webp) center / cover fixed;
+    }
+    main { width: min(100%, 790px); text-align: center; }
+    .mark {
+      display: grid; place-items: center; width: 46px; height: 46px; margin: 0 auto 24px;
+      color: #d0bcf5; background: #241b3a; border: 1px solid #8068ab6b; border-radius: 14px;
+    }
+    h1 { margin: 0; font: 400 clamp(3.4rem, 11vw, 6rem)/.95 Georgia, serif; letter-spacing: -.06em; }
+    .intro { margin: 16px auto 33px; color: #cfc4db; font-size: .97rem; }
+    .options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; text-align: left; }
+    .option {
+      display: flex; min-width: 0; flex-direction: column; gap: 10px; padding: 19px;
+      background: #21192c; border: 1px solid #baa0e734; border-radius: 19px;
+      box-shadow: 0 18px 40px #0a061d55;
+    }
+    svg { width: 22px; height: 22px; color: #d0bcf5; }
+    h2 { margin: 4px 0 0; font-size: 1rem; font-weight: 650; }
+    p { margin: 0; }
+    .option p { flex: 1; color: #c8bed3; font-size: .84rem; line-height: 1.5; }
+    a {
+      display: block; margin-top: 8px; padding: 10px 8px; border: 1px solid #baa0e747;
+      border-radius: 9px; color: #21162f; background: #d0bcf5; text-align: center;
+      font-size: .83rem; font-weight: 720; text-decoration: none;
+    }
+    a:hover { background: #e4d5fa; }
+    a:focus-visible { outline: 2px solid #eee0ff; outline-offset: 4px; }
+    .browser a { color: #efe4fc; background: #392a4e; }
+    .browser a:hover { background: #4b3863; }
+    footer { margin-top: 18px; display: flex; justify-content: center; gap: 16px; }
+    footer a { margin: 0; padding: 2px; color: #c8bed3; background: none; border: 0; font-weight: 500; }
+    footer a:hover { color: #f4eff9; background: none; text-decoration: underline; }
+    @media (max-width: 585px) {
+      main { max-width: 400px; }
+      .options { grid-template-columns: 1fr; }
+      .option { display: grid; grid-template-columns: 23px 1fr; gap: 5px 12px; padding: 14px; }
+      .option svg { grid-row: span 2; }
+      h2 { margin-top: 0; }
+      .option a { grid-column: 2; justify-self: start; margin-top: 4px; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <div class="mark" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M3 12h2m2-4v8m5-12v16m5-12v8m2-4h2"/></svg>
+    </div>
+    <h1>Quiet Room</h1>
+    <p class="intro">Download the app for offline listening, or try it in your browser.</p>
+    <div class="options">
+      <section class="option" aria-labelledby="android">
+        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="7" y="2.5" width="10" height="19" rx="2"/><path d="M10 18.5h4"/></svg>
+        <h2 id="android">Android</h2>
+        <p>Android 8.0 or later. Signed test build for sideloading.</p>
+        <a href="quiet-room.apk" download>Download APK</a>
+      </section>
+      <section class="option" aria-labelledby="windows">
+        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2.5" y="4" width="19" height="13" rx="2"/><path d="M12 17v4m-4 0h8"/></svg>
+        <h2 id="windows">Windows</h2>
+        <p>64-bit Windows 10 or 11 with Edge WebView2. Unsigned portable build.</p>
+        <a href="quiet-room.exe" download>Download EXE</a>
+      </section>
+      <section class="option browser" aria-labelledby="browser">
+        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></svg>
+        <h2 id="browser">Browser</h2>
+        <p>Open the live version of Quiet Room.</p>
+        <a href="https://quiet-rooms.pages.dev/">Browser Test</a>
+      </section>
+    </div>
+    <footer>
+      <a href="SHA256SUMS.txt">Checksums</a>
+      <a href="NOTICES.txt">Third-party notices</a>
+    </footer>
+  </main>
+</body>
+</html>

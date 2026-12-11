@@ -20,3 +20,17 @@ The bundled loops were edited from the supplied recordings.
 
 - **Cosmic Scapes** — Relaxing Smoothed Brown Noise (294838)
 - **SoundReality** — Rain Sound (550289), Fire Forest 2 (377740), Wind Lake SFX (522908)
+
+## App downloads
+
+The self-contained download site is in `downloads/`. With the current Cloudflare Pages settings, merging this update adds the page at `https://quiet-rooms.pages.dev/downloads/`. For a separate Cloudflare Pages project, create a **Direct Upload** project and upload the contents of that folder together. For a Git-connected project, set **Framework preset** to **None**, **Build command** to `exit 0`, and **Build output directory** to `downloads`. In either case the Browser Test button opens `https://quiet-rooms.pages.dev/`.
+
+The Android APK is a signed test build for sideloading on Android 8.0 and up, with an up-to-date Android System WebView. The portable Windows EXE targets Windows 10/11 x64 and requires [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). The EXE is unsigned. Both bundle the web app and its recordings for offline use.
+
+### Rebuild the native apps
+
+Run the following from the repository root. Each build writes its binary into `downloads/`. Refresh the checksums after rebuilding.
+
+- **Android** uses JDK 21, Android platform 35, Android build tools 35, and `zip`. Set `ANDROID_JAR`, `ANDROID_BUILD_TOOLS`, `QUIET_ROOM_KEYSTORE`, and `QUIET_ROOM_KEYSTORE_PASSWORD`, then run `bash packaging/build.sh android`. Set `QUIET_ROOM_KEY_ALIAS` if your alias differs from `quiet-room`. Keep your own signing key private and reuse it for updates. An APK signed with a different key cannot update the supplied test installation in place.
+- **Windows** uses Go 1.25.5 or newer. Run `bash packaging/build.sh windows` to cross-compile the x64 EXE. Set `GO_BIN` if your Go executable is outside your PATH.
+- Generate checksums with `(cd downloads && sha256sum quiet-room.apk quiet-room.exe > SHA256SUMS.txt)`.
