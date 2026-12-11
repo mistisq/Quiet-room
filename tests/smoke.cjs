@@ -60,8 +60,7 @@ test("compact mixer supports touch, keyboard and saved mixes", async () => {
     assert.equal(await brown.inputValue(), "99");
 
     await page.getByRole("button", { name: "Warm Evening" }).click();
-    assert.equal(await page.locator(".eyebrow").evaluate((element) => getComputedStyle(element).color), "rgb(242, 195, 163)");
-    assert.equal(await page.locator(".warm-light").evaluate((element) => getComputedStyle(element).opacity), "1");
+    assert.equal(await page.locator(".ambient-light").evaluate((element) => getComputedStyle(element).backgroundColor), "rgb(174, 111, 89)");
     assert.equal(await page.locator(".particles:visible").count(), 0);
   } finally {
     await context.close();
@@ -79,29 +78,27 @@ test("audio starts on action, survives mood changes and pauses", async () => {
     await page.getByRole("button", { name: "Pause" }).waitFor();
 
     const startedAt = await page.evaluate(() => session.started);
+    const driftStartedAt = await page.locator(".particles.motes").evaluate((element) => element.getAnimations()[0].startTime);
     await page.getByRole("button", { name: "Rain & Night" }).click();
     await page.waitForFunction(() => {
-      const rain = Number(getComputedStyle(document.querySelector(".rain-light")).opacity);
-      return rain > 0.15 && rain < 0.85;
-    });
-    await page.waitForFunction(() => {
-      const root = document.documentElement;
-      return root.hasAttribute("data-lightweight")
-        && getComputedStyle(document.querySelector(".particles.rain")).visibility === "hidden";
+      const light = getComputedStyle(document.querySelector(".ambient-light")).backgroundColor;
+      return light !== "rgb(139, 119, 167)" && light !== "rgb(103, 129, 165)";
     });
     const interruption = await page.evaluate(() => {
-      const rain = document.querySelector(".rain-light");
-      const before = Number(getComputedStyle(rain).opacity);
+      const light = document.querySelector(".ambient-light");
+      const before = getComputedStyle(light).backgroundColor;
       document.querySelector('.mood[data-mood="warm"]').click();
-      return Math.abs(before - Number(getComputedStyle(rain).opacity));
+      return {
+        continuous: before === getComputedStyle(light).backgroundColor,
+        motesVisible: getComputedStyle(document.querySelector(".particles.motes")).visibility === "visible",
+      };
     });
-    assert.ok(interruption < 0.05, "A rapid mood switch should preserve the current visual blend");
+    assert.deepEqual(interruption, { continuous: true, motesVisible: true });
     await page.waitForFunction(() => {
-      return !document.documentElement.hasAttribute("data-lightweight")
-        && document.querySelector(".lighting").dataset.details === "warm"
-        && getComputedStyle(document.querySelector(".particles.embers")).opacity === "1"
+      return getComputedStyle(document.querySelector(".ambient-light")).backgroundColor === "rgb(174, 111, 89)"
         && Math.abs(audio.layers[1].gain.value - 0.88 * 0.1 ** 1.4) < 0.0001;
     });
+    assert.equal(await page.locator(".particles.motes").evaluate((element) => element.getAnimations()[0].startTime), driftStartedAt);
     assert.equal(await page.evaluate(() => session.started), startedAt);
     assert.equal(await page.evaluate(() => audio.context.state), "running");
     await page.getByRole("button", { name: "Pause" }).click();

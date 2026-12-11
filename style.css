@@ -10,13 +10,14 @@
   --card: rgb(21 17 30 / 83%);
   --line: rgb(225 206 255 / 13%);
   --field: rgb(221 199 254 / 5%);
-  --mood-duration: 540ms;
-  --mood-ease: cubic-bezier(.333, 0, .667, 1);
+  --mood-duration: 950ms;
+  --mood-ease: cubic-bezier(.4, 0, .6, 1);
+  --ambient-color: #8b77a7;
 }
 
-:root[data-mood="rain"] { --accent: #b0d5ee; --accent-tint: #97c3ea; --on-accent: #142337; }
-:root[data-mood="warm"] { --accent: #f2c3a3; --accent-tint: #f3ac80; --on-accent: #362017; }
-:root[data-mood="calm"] { --accent: #b7ded2; --accent-tint: #96d3c4; --on-accent: #132c26; }
+:root[data-mood="rain"] { --ambient-color: #6781a5; }
+:root[data-mood="warm"] { --ambient-color: #ae6f59; }
+:root[data-mood="calm"] { --ambient-color: #5b8a7e; }
 
 *, *::before, *::after { box-sizing: border-box; }
 body { margin: 0; min-width: 280px; min-height: 100svh; color: var(--ink); background: #10101b; }
@@ -40,44 +41,24 @@ svg { display: block; width: 20px; height: 20px; fill: none; stroke: currentColo
   background-size: cover;
 }
 #atmosphere { overflow: hidden; }
-.lighting { position: absolute; inset: 0; }
-.mood-light {
-  position: absolute;
-  inset: 0;
-  opacity: 0;
-  background:
-    radial-gradient(ellipse 70% 49% at 54% 56%, rgb(var(--light) / .41), rgb(var(--light) / .14) 53%, transparent),
-    rgb(var(--light) / .078);
-  visibility: hidden;
-  transition: opacity var(--mood-duration) var(--mood-ease),
-    visibility 0s var(--mood-duration);
+/* One continuously visible wash keeps brightness steady as the hue changes. */
+.ambient-light, #dusk-light { position: absolute; inset: 0; }
+.ambient-light {
+  background-color: var(--ambient-color);
+  opacity: .16;
+  transition: background-color var(--mood-duration) var(--mood-ease);
 }
-/* The main fade only composites one soft glow per mood. Layer the mist on once it settles. */
-.lighting::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background:
-    radial-gradient(ellipse 62% 27% at 32% 76%, rgb(var(--detail-light) / var(--mist)), transparent),
-    radial-gradient(ellipse 39% 38% at 73% 40%, rgb(var(--detail-light) / .19), transparent);
-  opacity: 1;
-  transition: opacity .38s ease;
+@supports (mask-image: radial-gradient(black, transparent)) or (-webkit-mask-image: radial-gradient(black, transparent)) {
+  .ambient-light {
+    opacity: 1;
+    --light-mask: radial-gradient(ellipse at 52% 60%, #0005, #0002 68%, #0001);
+    -webkit-mask-image: var(--light-mask);
+    mask-image: var(--light-mask);
+  }
 }
-.lighting { --detail-light: 145 104 205; --mist: .2; }
-.lighting[data-details="rain"] { --detail-light: 74 137 198; --mist: .15; }
-.lighting[data-details="warm"] { --detail-light: 200 110 73; --mist: .14; }
-.lighting[data-details="calm"] { --detail-light: 72 159 144; --mist: .31; }
-.focus-light { --light: 145 104 205; }
-.rain-light { --light: 74 137 198; }
-.warm-light { --light: 200 110 73; }
-.calm-light { --light: 72 159 144; }
-[data-mood="focus"] .focus-light,
-[data-mood="rain"] .rain-light,
-[data-mood="warm"] .warm-light,
-[data-mood="calm"] .calm-light { opacity: 1; visibility: visible; transition-delay: 0s; }
 #dusk-light {
-  visibility: visible;
-  background: radial-gradient(ellipse at 52% 62%, rgb(214 118 82 / .25), rgb(214 118 82 / .04) 85%);
+  opacity: 0;
+  background: radial-gradient(ellipse at 52% 62%, rgb(193 111 83 / .20), transparent 85%);
   transition: opacity 1s linear;
 }
 
@@ -86,37 +67,21 @@ svg { display: block; width: 20px; height: 20px; fill: none; stroke: currentColo
   inset: 0;
   width: 100%;
   height: 200%;
+  animation: drift-particles 290s linear infinite;
+}
+.particles.rain {
   opacity: 0;
   visibility: hidden;
+  animation-duration: 16s;
+  animation-direction: reverse;
   transition: opacity var(--mood-duration) var(--mood-ease),
     visibility 0s var(--mood-duration);
-  animation: drift-particles 270s linear infinite;
 }
-.particles.motes { opacity: 1; visibility: visible; transition-delay: 0s; }
-[data-mood="rain"] .particles.motes { opacity: .24; }
-[data-mood="warm"] .particles.motes { opacity: 0; visibility: hidden; transition-delay: 0s, var(--mood-duration); }
-.particles.rain { animation-duration: 8s; animation-direction: reverse; }
-.particles.embers { animation-duration: 95s; }
-[data-mood="rain"] .particles.rain,
-[data-mood="warm"] .particles.embers { opacity: 1; visibility: visible; transition-delay: 0s; }
-[data-lightweight] .lighting::before { opacity: 0; transition-duration: .10s; }
-:root[data-lightweight] #atmosphere .particles {
-  opacity: 0;
-  visibility: hidden;
-  transition: opacity .10s ease-out, visibility 0s .10s;
-}
+[data-mood="rain"] .particles.rain { opacity: .7; visibility: visible; transition-delay: 0s; }
 #atmosphere[data-paused] .particles { animation-play-state: paused; }
 @keyframes drift-particles {
   to { transform: translateY(-50%); }
 }
-
-/* Animate the visible properties instead of recalculating inherited theme values on every frame. */
-.brand-icon, .channel-icon, .timer-icon {
-  transition: color var(--mood-duration) var(--mood-ease),
-    background-color var(--mood-duration) var(--mood-ease),
-    border-color var(--mood-duration) var(--mood-ease);
-}
-.eyebrow, .mood svg { transition: color var(--mood-duration) var(--mood-ease); }
 
 .site-header {
   width: 100%;
@@ -206,6 +171,9 @@ h2 { margin: 0; font-size: 14px; font-weight: 650; letter-spacing: .005em; }
   font-size: 12px;
   font-weight: 600;
 }
+.mood[data-mood="rain"] { --accent: #b0d5ee; --accent-tint: #97c3ea; }
+.mood[data-mood="warm"] { --accent: #f2c3a3; --accent-tint: #f3ac80; }
+.mood[data-mood="calm"] { --accent: #b7ded2; --accent-tint: #96d3c4; }
 .mood svg { width: 22px; height: 22px; color: #baa9cb; }
 .mood:hover { background: color-mix(in srgb, var(--accent-tint) 12%, transparent); }
 .mood[aria-pressed="true"] {
@@ -282,13 +250,11 @@ h2 { margin: 0; font-size: 14px; font-weight: 650; letter-spacing: .005em; }
   height: 3px;
   border-radius: 4px;
   background: linear-gradient(to right, transparent var(--volume), #50475c var(--volume)) var(--accent);
-  transition: background-color var(--mood-duration) var(--mood-ease);
 }
 .channel input::-moz-range-track {
   height: 3px;
   border-radius: 4px;
   background: linear-gradient(to right, transparent var(--volume), #50475c var(--volume)) var(--accent);
-  transition: background-color var(--mood-duration) var(--mood-ease);
 }
 .channel input::-webkit-slider-thumb {
   appearance: none;
@@ -298,7 +264,6 @@ h2 { margin: 0; font-size: 14px; font-weight: 650; letter-spacing: .005em; }
   border: 0;
   border-radius: 50%;
   background: var(--accent);
-  transition: background-color var(--mood-duration) var(--mood-ease);
   box-shadow: 0 0 8px color-mix(in srgb, var(--accent-tint) 25%, transparent);
 }
 .channel input::-moz-range-thumb {
@@ -307,7 +272,6 @@ h2 { margin: 0; font-size: 14px; font-weight: 650; letter-spacing: .005em; }
   border: 0;
   border-radius: 50%;
   background: var(--accent);
-  transition: background-color var(--mood-duration) var(--mood-ease);
 }
 .channel[data-muted="true"] input::-webkit-slider-thumb { background: var(--soft); }
 .channel[data-muted="true"] input::-moz-range-thumb { background: var(--soft); }
@@ -347,8 +311,7 @@ h2 { margin: 0; font-size: 14px; font-weight: 650; letter-spacing: .005em; }
   padding: 0 12px;
   background: var(--accent);
   color: var(--on-accent);
-  transition: filter .3s, background-color var(--mood-duration) var(--mood-ease),
-    color var(--mood-duration) var(--mood-ease);
+  transition: filter .3s;
 }
 .play:hover { filter: brightness(1.1); }
 .play svg { width: 16px; height: 16px; }
