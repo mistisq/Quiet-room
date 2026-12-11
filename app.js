@@ -22,7 +22,8 @@ const notes = [
 ];
 const durations = [25, 45, 90, 0];
 const moodFadeMs = 950;
-document.documentElement.style.setProperty("--mood-duration", `${moodFadeMs}ms`);
+const visualFadeMs = 540;
+document.documentElement.style.setProperty("--mood-duration", `${visualFadeMs}ms`);
 const storageKey = "quiet-room-mix-v1";
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 const isVolume = (value) => Number.isInteger(value) && value >= 0 && value <= 100;
@@ -423,6 +424,8 @@ function setDuration(duration) {
 /* Rasterize each particle field on resize. CSS scrolls the two identical tiles. */
 const atmosphere = document.querySelector("#atmosphere");
 const duskLight = document.querySelector("#dusk-light");
+const lighting = atmosphere.querySelector(".lighting");
+let detailTimer = 0;
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 const fields = [...atmosphere.querySelectorAll("canvas")].map((surface) => ({
   surface,
@@ -588,9 +591,25 @@ const controls = sounds.map((sound, index) => {
   return control;
 });
 
+function revealMoodDetails() {
+  clearTimeout(detailTimer);
+  detailTimer = 0;
+  lighting.dataset.details = mix.mood;
+  document.documentElement.removeAttribute("data-lightweight");
+}
+
 function renderMix(fadeSeconds) {
   const root = document.documentElement;
-  if (root.dataset.mood !== mix.mood) root.dataset.mood = mix.mood;
+  if (root.dataset.mood !== mix.mood) {
+    if (fadeSeconds && !reducedMotion.matches) {
+      root.setAttribute("data-lightweight", "");
+      clearTimeout(detailTimer);
+      detailTimer = setTimeout(revealMoodDetails, visualFadeMs);
+    } else {
+      revealMoodDetails();
+    }
+    root.dataset.mood = mix.mood;
+  }
   ui.moods.forEach((button) => button.setAttribute("aria-pressed", button.dataset.mood === mix.mood));
   renderDuration();
   ui.note.textContent = `“${mix.note}”`;
@@ -724,7 +743,10 @@ document.addEventListener("visibilitychange", () => {
     queueParticleResize();
   }
 });
-reducedMotion.addEventListener("change", queueParticleResize);
+reducedMotion.addEventListener("change", () => {
+  if (reducedMotion.matches) revealMoodDetails();
+  queueParticleResize();
+});
 window.addEventListener("pagehide", () => {
   pageHidden = true;
   if (pendingSave) saveMix();

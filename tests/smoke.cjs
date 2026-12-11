@@ -84,6 +84,11 @@ test("audio starts on action, survives mood changes and pauses", async () => {
       const rain = Number(getComputedStyle(document.querySelector(".rain-light")).opacity);
       return rain > 0.15 && rain < 0.85;
     });
+    await page.waitForFunction(() => {
+      const root = document.documentElement;
+      return root.hasAttribute("data-lightweight")
+        && getComputedStyle(document.querySelector(".particles.rain")).visibility === "hidden";
+    });
     const interruption = await page.evaluate(() => {
       const rain = document.querySelector(".rain-light");
       const before = Number(getComputedStyle(rain).opacity);
@@ -92,7 +97,9 @@ test("audio starts on action, survives mood changes and pauses", async () => {
     });
     assert.ok(interruption < 0.05, "A rapid mood switch should preserve the current visual blend");
     await page.waitForFunction(() => {
-      return getComputedStyle(document.querySelector(".particles.embers")).opacity === "1"
+      return !document.documentElement.hasAttribute("data-lightweight")
+        && document.querySelector(".lighting").dataset.details === "warm"
+        && getComputedStyle(document.querySelector(".particles.embers")).opacity === "1"
         && Math.abs(audio.layers[1].gain.value - 0.88 * 0.1 ** 1.4) < 0.0001;
     });
     assert.equal(await page.evaluate(() => session.started), startedAt);
